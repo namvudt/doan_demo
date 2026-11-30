@@ -1,0 +1,32 @@
+:root {
+  font-family:
+    "Be Vietnam Pro",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  color: #e8eee9;
+  background: #0d1513;
+  font-synthesis: none;
+  line-height: 1.6;
+  font-size: 14px;
+  --bg: #0d1513;
+  --sidebar: #0a1210;
+  --panel: #14201d;
+  --panel-2: #182722;
+  --panel-3: #1e2f29;
+  --line: #2a3a34;
+  --line-strong: #43564c;
+  --text: #e8eee9;
+  --muted: #95a69e;
+  --muted-2: #71867b;
+  --gold: #d0b77d;
+  --gold-strong: #edd49d;
+  --gold-ink: #241f14;
+  --green: #9dc6aa;
+  --red: #e4938b;
+  --blue: #9ebdd0;
+  --serif:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  color-scheme: dark;
+}

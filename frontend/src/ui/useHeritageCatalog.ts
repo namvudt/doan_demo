@@ -121,7 +121,10 @@ export function useHeritageCatalog() {
   };
 }
 
-export function useHeritageRecord(heritageId?: string) {
+export function useHeritageRecord(
+  heritageId?: string,
+  lookup: "id" | "slug" = "id",
+) {
   const app = useApp();
   const supported =
     app.mode === "api" && app.capabilities?.features?.heritage_catalog === true;
@@ -135,8 +138,22 @@ export function useHeritageRecord(heritageId?: string) {
     setLoading(true);
     setError("");
     setRecord(undefined);
-    void app.api
-      .heritage(heritageId, controller.signal)
+    async function load() {
+      if (lookup === "id")
+        return app.api.heritage(heritageId!, controller.signal);
+      let offset = 0;
+      // The detail endpoint takes an ID. Resolve public slugs from the catalog.
+      while (!controller.signal.aborted) {
+        const page = await app.api.heritages(
+          { limit: 500, offset },
+          controller.signal,
+        );
+        const item = page.items.find((entry) => entry.slug === heritageId);
+        if (item || !page.has_more || !page.items.length) return item;
+        offset = page.offset + page.items.length;
+      }
+    }
+    void load()
       .then((next) => {
         if (!controller.signal.aborted) setRecord(next);
       })
@@ -152,12 +169,15 @@ export function useHeritageRecord(heritageId?: string) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [app.api, supported, heritageId, revision]);
+  }, [app.api, supported, heritageId, lookup, revision]);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   return {
     supported,
-    record: record?.heritage_id === heritageId ? record : undefined,
-    loading: supported && loading,
+    record:
+      (lookup === "slug" ? record?.slug : record?.heritage_id) === heritageId
+        ? record
+        : undefined,
+    loading: supported && Boolean(heritageId) && loading,
     error,
     refresh,
   };

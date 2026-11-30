@@ -1,20 +1,10 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   LoaderCircle,
   XCircle,
 } from "lucide-react";
-
-export function Button({
-  tone = "primary",
-  className = "",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  tone?: "primary" | "secondary" | "ghost" | "danger";
-}) {
-  return <button className={`button ${tone} ${className}`} {...props} />;
-}
 
 export function StatusCard({
   kind = "info",
@@ -46,27 +36,6 @@ export function StatusCard({
         {children && <div className="status-copy">{children}</div>}
         {action && <div className="status-action">{action}</div>}
       </div>
-    </section>
-  );
-}
-
-export function EmptyState({
-  icon,
-  title,
-  children,
-  action,
-}: {
-  icon?: ReactNode;
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <section className="empty-state">
-      {icon && <div className="empty-icon">{icon}</div>}
-      <h2>{title}</h2>
-      <p>{children}</p>
-      {action}
     </section>
   );
 }

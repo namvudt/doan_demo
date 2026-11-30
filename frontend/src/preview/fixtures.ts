@@ -9,6 +9,57 @@ import type {
 
 const FIXTURE_TIME = "2026-11-15T00:00:00.000Z";
 
+const moreHeritages = [
+  {
+    slug: "chua-cau",
+    name: "Chùa Cầu",
+    province: "Quảng Nam",
+    address: "Phố cổ Hội An",
+    period: "Thời kỳ thương cảng Hội An",
+    introduction:
+      "Cầu có mái che bắc qua một nhánh nước trong khu phố cổ Hội An, còn được gọi là Lai Viễn Kiều.",
+    history:
+      "Chùa Cầu đã trải qua nhiều lần tu bổ. Các tư liệu trước thế kỷ XX và những đợt khảo sát sau này ghi lại sự thay đổi của kết cấu và cách trang trí.",
+    culturalValue:
+      "Công trình là dấu tích giao lưu văn hóa ở thương cảng Hội An và là một biểu tượng kiến trúc của phố cổ.",
+    tags: ["Hội An", "Lai Viễn Kiều", "Kiến trúc"],
+    publisher: "Trung tâm Quản lý Bảo tồn Di sản Văn hóa Hội An",
+    url: "https://hoianheritage.net/vi/trao-doi-chuyen-nganh/chuyen-de-nghien-cuu-trao-doi/mot-so-thong-tin-ve-kien-truc-chua-cau-qua-tu-lieu-994.html",
+  },
+  {
+    slug: "dinh-doc-lap",
+    name: "Dinh Độc Lập",
+    province: "Thành phố Hồ Chí Minh",
+    address: "135 Nam Kỳ Khởi Nghĩa, Thành phố Hồ Chí Minh",
+    period: "Thế kỷ XX",
+    introduction:
+      "Công trình còn được biết đến với tên Hội trường Thống Nhất, nằm ở trung tâm Thành phố Hồ Chí Minh.",
+    history:
+      "Dinh ghi dấu những biến động ở miền Nam trong thế kỷ XX. Ngày 30/4/1975, xe tăng của quân giải phóng tiến vào khuôn viên dinh.",
+    culturalValue:
+      "Di tích lưu giữ hiện vật và không gian gắn với thời điểm kết thúc chiến tranh và thống nhất đất nước.",
+    tags: ["Hội trường Thống Nhất", "Sài Gòn", "Lịch sử"],
+    publisher: "Di tích lịch sử Dinh Độc Lập",
+    url: "https://dinhdoclap.gov.vn/lich-su-dinh-doc-lap/",
+  },
+  {
+    slug: "dia-dao-cu-chi",
+    name: "Địa đạo Củ Chi",
+    province: "Thành phố Hồ Chí Minh",
+    address: "Khu di tích Bến Dược và Bến Đình, Củ Chi, Thành phố Hồ Chí Minh",
+    period: "Thế kỷ XX",
+    introduction:
+      "Hệ thống đường hầm lịch sử nằm ở phía tây bắc Thành phố Hồ Chí Minh.",
+    history:
+      "Địa đạo hình thành trong thời kỳ kháng chiến chống Pháp, sau đó tiếp tục được mở rộng trong thập niên 1960.",
+    culturalValue:
+      "Di tích giúp người xem hình dung điều kiện sinh hoạt của quân dân Củ Chi trong thời chiến.",
+    tags: ["Củ Chi", "Bến Dược", "Bến Đình", "Lịch sử"],
+    publisher: "Trung tâm Xúc tiến Du lịch TP.HCM",
+    url: "https://visithcmc.vn/vi/tham-quan-dia-dao-cu-chi-thanh-pho-duoi-long-dat/",
+  },
+];
+
 export const PREVIEW_GUEST_IDENTITY = "preview-anonymous-guest";
 
 export const PREVIEW_ROLE_USER_IDS: Record<PreviewRole, string> = {
@@ -83,6 +134,23 @@ export const previewUsers: PreviewUser[] = [
 ];
 
 export const previewContentSources: PreviewContentSource[] = [
+  ...moreHeritages.map(
+    ({ slug, name, introduction, publisher, url }): PreviewContentSource => ({
+      id: `preview-source-${slug}-official`,
+      heritageId: `preview-heritage-${slug}`,
+      title: name,
+      publisher,
+      url,
+      kind: "official",
+      summary: introduction,
+      verified: true,
+      verificationNote:
+        "Tư liệu công khai của đơn vị quản lý hoặc giới thiệu di tích.",
+      indexStatus: "not_indexed",
+      createdAt: FIXTURE_TIME,
+      updatedAt: FIXTURE_TIME,
+    }),
+  ),
   {
     id: "preview-source-thap-rua-reference",
     heritageId: "preview-heritage-thap-rua",
@@ -195,11 +263,11 @@ export const previewHeritages: PreviewHeritage[] = [
     category: "monument",
     period: "Cuối thế kỷ XIX",
     introduction:
-      "Hồ sơ minh họa về một công trình nằm trong không gian Hồ Hoàn Kiếm.",
+      "Tháp Rùa nằm trên gò cỏ giữa hồ Hoàn Kiếm, Hà Nội. Các tầng tháp thu nhỏ dần về phía trên, với cửa vòm và mái cong.",
     history:
-      "Thông tin lịch sử trong bản Preview chỉ phục vụ kiểm thử bố cục và cần được đối chiếu nguồn trước khi sử dụng.",
+      "Tháp được xây dựng vào cuối thế kỷ XIX, nhiều thế kỷ sau thời vua Lê Lợi.",
     culturalValue:
-      "Bản ghi minh họa cách trình bày mối liên hệ giữa công trình và cảnh quan đô thị.",
+      "Hồ Hoàn Kiếm gắn với truyền thuyết vua Lê Lợi trả gươm cho Rùa Vàng. Hình ảnh tháp giữa hồ đã trở thành một biểu tượng quen thuộc của Hà Nội.",
     tags: ["Hồ Gươm", "Kiến trúc", "Hà Nội"],
     coordinates: illustrativeCoordinates(21.02877, 105.85247),
     media: [
@@ -410,6 +478,35 @@ export const previewHeritages: PreviewHeritage[] = [
     createdAt: FIXTURE_TIME,
     updatedAt: FIXTURE_TIME,
   },
+  ...moreHeritages.map((item): PreviewHeritage => ({
+    id: `preview-heritage-${item.slug}`,
+    slug: item.slug,
+    name: item.name,
+    province: item.province,
+    address: item.address,
+    period: item.period,
+    introduction: item.introduction,
+    history: item.history,
+    culturalValue: item.culturalValue,
+    tags: item.tags,
+    category: "monument",
+    coordinates: null,
+    media: [
+      {
+        id: `preview-media-${item.slug}`,
+        kind: "image",
+        url: `/heritages/${item.slug}.jpg`,
+        alt: item.name,
+        caption: "Ảnh minh họa trích từ tài liệu thiết kế Âm Sắc Việt.",
+        verified: false,
+      },
+    ],
+    sourceIds: [`preview-source-${item.slug}-official`],
+    publicationStatus: "published",
+    illustrative: true,
+    createdAt: FIXTURE_TIME,
+    updatedAt: FIXTURE_TIME,
+  })),
   {
     id: "preview-heritage-bao-tang-lich-su",
     name: "Bảo tàng Lịch sử Quốc gia",

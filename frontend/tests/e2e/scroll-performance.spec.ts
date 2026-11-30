@@ -29,9 +29,11 @@ async function isolatedTraffic(page: Page): Promise<Traffic> {
 }
 
 async function checkHeader(page: Page) {
-  const header = page.locator(".app-topbar");
+  const header = page.locator(".app-topbar, .site-header");
   await expect(header).toBeVisible();
-  await expect(header.locator(".topbar-path strong")).toBeVisible();
+  await expect(
+    header.locator(".topbar-path strong, .site-wordmark"),
+  ).toBeVisible();
   expect(
     await header.evaluate(
       (element) => getComputedStyle(element).backdropFilter,

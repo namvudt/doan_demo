@@ -1,0 +1,392 @@
+.site-game {
+  --game-border: #eccbc6;
+}
+.site-game .site-page-heading {
+  text-align: center;
+}
+.site-game .site-page-heading h1 {
+  font:
+    700 clamp(1.8rem, 3vw, 2.65rem)/1.22 "Afacad",
+    "Segoe UI",
+    sans-serif;
+}
+.game-home {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  padding-block: 48px;
+  gap: clamp(22px, 6vw, 78px);
+}
+.game-home h1 {
+  font:
+    400 clamp(2.3rem, 6vw, 4rem)/1.25 "Bevan",
+    Georgia,
+    serif;
+  color: var(--site-red);
+}
+.game-home h2 {
+  font-size: 1.55rem;
+  margin: 8px 0;
+}
+.game-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.game-features > article {
+  background: var(--site-rose);
+  border: 1px solid var(--game-border);
+  border-radius: 12px;
+  padding: clamp(15px, 3vw, 32px) 12px;
+  text-align: center;
+}
+.game-features svg {
+  color: var(--site-red);
+  margin: 0 auto 10px;
+}
+.game-features h3 {
+  margin: 0;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+}
+.game-home-band {
+  text-align: center;
+  background: #a33e38;
+  color: white;
+  padding: 32px 20px;
+  border-radius: 14px;
+}
+.game-region-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 42px);
+  align-items: center;
+  background: url("/am-sac-viet/hoa-sen-trai.png") bottom left /
+    min(24vw, 300px) auto no-repeat;
+}
+.game-region-legend {
+  display: grid;
+  gap: 4px;
+}
+.game-region-legend button {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 42px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  padding: 8px 10px;
+  font-weight: 650;
+  font-size: clamp(0.96rem, 1.7vw, 1.2rem);
+}
+.game-region-legend button:is(:hover, [aria-pressed="true"]) {
+  background: #fffaf8;
+  border-color: var(--game-border);
+}
+.game-region-legend span {
+  flex: 0 0 14px;
+  height: 14px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+.game-region-map {
+  width: min(100%, 380px);
+  margin: 0 auto;
+  position: relative;
+  aspect-ratio: 488 / 894;
+}
+.game-region-map img {
+  width: 100%;
+  height: 100%;
+}
+.game-region-map button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: clamp(30px, 4.6vw, 43px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  background: var(--site-red);
+}
+.game-region-map button[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--site-red);
+}
+.game-region-card {
+  display: grid;
+  gap: 12px;
+  padding: clamp(13px, 2.2vw, 24px);
+  background: #fffaf5;
+  border: 1px solid #d6a09e;
+  border-radius: 15px;
+}
+.game-region-card > img {
+  width: 100%;
+  height: clamp(120px, 17vw, 230px);
+  object-fit: contain;
+  background: var(--site-surface);
+  border-radius: 10px;
+}
+.game-region-card :is(h2, p) {
+  margin: 0;
+}
+.game-region-card h2 {
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  color: var(--site-red);
+}
+.game-region-card > .button {
+  margin-top: 5px;
+}
+.site-game p.game-unlocked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #356b4b;
+  font-weight: 650;
+}
+.game-challenge {
+  width: min(100%, 660px);
+  margin: auto;
+}
+.game-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--site-red);
+  margin: 10px 0 20px;
+}
+.game-progress progress {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--site-red);
+}
+.game-timer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.game-question-image {
+  width: 100%;
+  height: clamp(145px, 27vw, 320px);
+  object-fit: contain;
+  background: #f9e0df;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+.game-challenge h2 {
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+}
+.game-options {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0 0 16px;
+}
+.game-options button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  background: white;
+  border: 1px solid var(--game-border);
+  border-radius: 10px;
+  padding: 10px;
+  text-align: left;
+}
+.game-options button:not(:disabled):is(:hover, :focus-visible) {
+  border-color: var(--site-red);
+  background: var(--site-rose);
+}
+.game-options button > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--site-red);
+  color: white;
+  font-weight: 700;
+}
+.game-options button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.game-options button.correct,
+.game-feedback.correct {
+  border-color: #9bc4a6;
+  background: #e8f4eb;
+  color: #255d40;
+}
+.game-options button.wrong,
+.game-feedback {
+  border-color: #e3a69b;
+  background: #ffe3df;
+  color: var(--site-red);
+}
+.game-correct-icon {
+  margin-left: auto;
+}
+.game-feedback {
+  padding: 12px 15px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+.game-feedback p {
+  margin: 4px 0 0;
+}
+.game-challenge-actions {
+  justify-content: space-between;
+}
+.site-game p.game-locked {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--site-red);
+  font-weight: 650;
+}
+.game-timer.urgent {
+  font-weight: 750;
+  color: #9d2423;
+}
+.game-result {
+  width: min(100%, 420px);
+  text-align: center;
+  margin: 25px auto;
+}
+.game-result h1 {
+  color: var(--site-red);
+  font-size: clamp(1.65rem, 4vw, 2.45rem);
+  margin: 15px 0;
+}
+.game-result-icon {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin: auto;
+  border-radius: 50%;
+  border: 5px solid #f1c7c4;
+  background: var(--site-red);
+  color: white;
+}
+
+.game-puzzle-collection {
+  margin-top: clamp(24px, 4vw, 56px);
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid var(--game-border);
+  border-radius: 16px;
+  background: #fffaf8;
+}
+.game-collection-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--site-red);
+}
+.game-collection-heading h2,
+.game-review summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.game-puzzle-collection progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--site-red);
+  margin: 12px 0 18px;
+}
+.game-puzzle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.game-puzzle-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  color: var(--text);
+  background: white;
+  border: 1px solid var(--game-border);
+  border-radius: 10px;
+}
+.game-puzzle-grid button.collected {
+  color: var(--site-red);
+  background: var(--site-rose);
+}
+.game-puzzle-grid button:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--site-red);
+}
+.game-review {
+  margin-top: 16px;
+  padding: 12px 15px;
+  text-align: left;
+  border: 1px solid var(--game-border);
+  border-radius: 15px;
+  background: var(--panel);
+}
+.game-review summary {
+  color: var(--site-red);
+  cursor: pointer;
+  font-weight: 700;
+}
+.game-review summary::after {
+  content: "+";
+  margin-left: auto;
+}
+.game-review[open] summary::after {
+  content: "−";
+}
+.game-review ol {
+  padding-inline-start: 21px;
+  margin: 12px 0 0;
+}
+.game-review li {
+  padding: 10px 0;
+  border-top: 1px solid var(--game-border);
+}
+.game-review li p {
+  margin-bottom: 0;
+}
+.site-game p.game-review-correct {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #356b4b;
+  font-weight: 650;
+}
+
+@media (max-width: 760px) {
+  .game-home,
+  .game-region-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .game-home {
+    padding-top: 10px;
+  }
+  .game-region-map {
+    grid-row: 1;
+    width: min(62vw, 245px);
+  }
+  .game-region-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

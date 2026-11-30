@@ -397,11 +397,13 @@ inherited ZIP contract was not authoritative.
 ~~~text
 src/
   api/          Actual FastAPI types, validation, HTTP transport, SSE parser
-  app/          Mode/session/capability state and route guards
-  layouts/      Shared application and admin layouts
-  pages-v2/     Auth, chat, heritage, map, favorites, profile, admin pages
+  app/          App entry, router, mode/session state, and route guards
+  components/   Shared headers, footer, buttons, and page states
+  features/     Home, about, heritage, heritage-qa, recognition, map, auth, account, and admin
+  layouts/      Main, auth, and admin layouts
   preview/      Isolated fixtures, validation, roles, and shared Preview store
-  ui/           Reusable controls, safe Markdown, Leaflet map
+  styles/       Global CSS, design tokens, reset, and public theme
+  ui/           Shared fields, safe Markdown, and Leaflet map
 tests/          Unit/transport and Playwright tests
 docs/           Integration, matrix, proposals, testing, deployment
 ~~~

@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { previewHeritages } from "../../src/preview/fixtures";
 
 const DEMO_PASSWORD = "Demo123!";
+const publishedHeritageCount = previewHeritages.filter(
+  ({ publicationStatus }) => publicationStatus === "published",
+).length;
 
 async function login(
   page: Page,
@@ -41,7 +45,7 @@ test("protected Preview routes return to the intended page after login", async (
   await page.goto("/favorites");
   await expect(page).toHaveURL(/\/login$/);
   await expect(
-    page.getByRole("heading", { name: "Chào mừng trở lại" }),
+    page.getByRole("heading", { name: "Đăng nhập", exact: true }),
   ).toBeVisible();
 
   await page.getByLabel("Email mô phỏng").fill("user@preview.local");
@@ -133,7 +137,9 @@ test("admin CRUD immediately updates the public catalog and map", async ({
   await expect(page.getByRole("heading", { name: initialName })).toBeVisible();
 
   await page.locator('.main-nav a[href="/map"]').click();
-  await page.getByRole("textbox", { name: "Tìm trên bản đồ" }).fill(initialName);
+  await page
+    .getByRole("textbox", { name: "Tìm trên bản đồ" })
+    .fill(initialName);
   await page
     .locator(".map-results")
     .getByRole("button", { name: new RegExp(initialName) })
@@ -204,7 +210,7 @@ test("all published heritage photos load locally and a failed photo can recover"
 }) => {
   await page.goto("/heritages");
   const cards = page.locator(".heritage-card");
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(publishedHeritageCount);
   for (const card of await cards.all()) {
     await card.scrollIntoViewIfNeeded();
     const photo = card.locator("img");
@@ -269,7 +275,7 @@ test("catalog tag search and the offline map keep selection and filters in sync"
   await expect(page).toHaveURL(/selected=preview-heritage-van-mieu/);
 
   await page.getByRole("textbox", { name: "Tìm trên bản đồ" }).fill("");
-  await expect(page.locator(".map-result")).toHaveCount(7);
+  await expect(page.locator(".map-result")).toHaveCount(publishedHeritageCount);
   await page
     .locator(".map-results")
     .getByRole("button", { name: /Đô thị cổ Hội An/ })
@@ -314,7 +320,7 @@ test("@mobile navigation and catalog/map layouts fit a narrow viewport", async (
 }) => {
   await page.goto("/heritages");
   await expect(
-    page.getByRole("heading", { name: "Những địa điểm, những lớp thời gian" }),
+    page.getByRole("heading", { name: "Tìm kiếm di tích" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Mở điều hướng" }),
