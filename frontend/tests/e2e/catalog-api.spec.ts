@@ -7,8 +7,10 @@ test.skip(
 
 type HeritageRecord = {
   heritage_id: string;
+  slug: string;
   name: string;
   province: string;
+  category: string;
   content_status: string;
   illustrative: boolean;
   location: {
@@ -54,6 +56,7 @@ test.beforeEach(async ({ page }) => {
 test("persisted API catalog, detail media and map share the same heritage identity", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   const catalogReads: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -75,8 +78,9 @@ test("persisted API catalog, detail media and map share the same heritage identi
     page.getByText("Dữ liệu backend", { exact: true }).first(),
   ).toBeVisible();
   const catalogImages = page.locator(".heritage-card img");
-  await expect(catalogImages).toHaveCount(catalog.items.length);
-  for (let index = 0; index < catalog.items.length; index += 1) {
+  const mediaCount = catalog.items.filter((item) => item.media.length).length;
+  await expect(catalogImages).toHaveCount(mediaCount);
+  for (let index = 0; index < mediaCount; index += 1) {
     const image = catalogImages.nth(index);
     await image.scrollIntoViewIfNeeded();
     await expect
@@ -101,7 +105,7 @@ test("persisted API catalog, detail media and map share the same heritage identi
   });
   await page
     .getByRole("textbox", { name: "Tìm di sản", exact: true })
-    .fill("Văn Miếu");
+    .fill(selected!.name);
   await expect(page.locator(".heritage-card")).toHaveCount(1);
   await page
     .getByRole("heading", { name: selected!.name, exact: true })
@@ -155,6 +159,68 @@ test("persisted API catalog, detail media and map share the same heritage identi
   expect(errors).toEqual([]);
 });
 
+test("@mobile public catalog opens the same record by slug and ID and keeps Hà Nội filters on the map", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const catalog = await deployedCatalog(page);
+  const selected = catalog.items.find(
+    (item) => item.slug === "van-mieu-quoc-tu-giam",
+  )!;
+  const publicDetail = `/di-san/di-tich/${selected.slug}`;
+  const legacyDetail = `/heritages/${selected.heritage_id}`;
+  await page.goto("/");
+  const openMenu = async (name: string) => {
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page
+      .getByRole("navigation", { name: "Điều hướng chính", exact: true })
+      .getByRole("link", { name, exact: true })
+      .click();
+  };
+  await openMenu("Di sản");
+  await expect(page).toHaveURL(/\/di-san\/di-tich$/);
+  const detailRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api/v1${legacyDetail}` &&
+      response.ok(),
+  );
+  await page.getByRole("heading", { name: selected.name, exact: true }).click();
+  await detailRead;
+  expect(new URL(page.url()).pathname).toBe(publicDetail);
+  const detailHeading = page.getByRole("heading", {
+    name: selected.name,
+    level: 1,
+  });
+  await expect(detailHeading).toBeVisible();
+  await page.goto(legacyDetail);
+  await expect(detailHeading).toBeVisible();
+
+  await openMenu("Bản đồ");
+  await expect(page).toHaveURL(/\/map$/);
+  await expect(page.getByTestId("offline-map")).toBeVisible();
+  const hanoi = catalog.items.filter((item) => item.province === "Hà Nội");
+  for (const category of new Set(
+    hanoi.filter((item) => item.location).map((item) => item.category),
+  )) {
+    await expect(
+      page.locator(`.atlas-point.cat-${category}`).first(),
+    ).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Mở danh sách" }).click();
+  await expect(page.getByLabel("Lọc địa phương")).toHaveValue("Hà Nội");
+  await expect(page.locator(".map-result")).toHaveCount(hanoi.length);
+  await page.locator(".map-result").filter({ hasText: selected.name }).click();
+  await expect(page.locator(".map-preview-card h2")).toHaveText(selected.name);
+  await page.getByRole("button", { name: "Mở danh sách" }).click();
+  await expect(page.getByLabel("Lọc địa phương")).toHaveValue("Hà Nội");
+  await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
+  await expect(page.getByLabel("Lọc địa phương")).toHaveValue("");
+  await expect(page.locator(".map-result")).toHaveCount(catalog.items.length);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+});
+
 test("API catalog filtering and reload use persisted records without Preview storage", async ({
   page,
 }) => {
@@ -185,6 +251,46 @@ test("API catalog filtering and reload use persisted records without Preview sto
   ).toBeVisible();
   const response = await page.request.get("/api/v1/heritages?limit=100");
   expect(((await response.json()) as CatalogPage).total).toBe(catalog.total);
+});
+
+test("API pages report missing capabilities and connection errors", async ({
+  page,
+}) => {
+  test.setTimeout(45_000);
+  const capabilitiesPath = "**/api/v1/capabilities";
+  await page.route(capabilitiesPath, async (route) => {
+    const response = await route.fetch();
+    const capabilities = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...capabilities,
+        features: {
+          ...capabilities.features,
+          accounts: false,
+          heritage_favorites: false,
+          heritage_coordinates: false,
+        },
+      },
+    });
+  });
+  await page.goto("/dang-ky");
+  await expect(page.getByText("Đăng ký chưa được API hỗ trợ")).toBeVisible();
+  await page.goto("/bo-suu-tap");
+  await expect(page.getByText("Backend chưa hỗ trợ lưu di tích")).toBeVisible();
+  await page.goto("/map");
+  await expect(
+    page.getByText("API chưa cung cấp catalog có tọa độ"),
+  ).toBeVisible();
+  await expect(page.getByTestId("offline-map")).toHaveCount(0);
+
+  await page.unroute(capabilitiesPath);
+  await page.route(capabilitiesPath, (route) => route.abort("failed"));
+  await page.goto("/di-san/di-tich");
+  await expect(
+    page.getByText("Không kiểm tra được kết nối catalog"),
+  ).toBeVisible();
+  await expect(page.locator(".heritage-card")).toHaveCount(0);
 });
 
 test("a catalog photo enters the guest composer without submitting an AI run", async ({

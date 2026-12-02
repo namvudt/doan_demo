@@ -392,7 +392,7 @@ export function ApiHeritageAnswer({
         {answer ? (
           <>
             <h2>Câu trả lời</h2>
-            <Markdown>{answer}</Markdown>
+            <Markdown sources={state.sources}>{answer}</Markdown>
           </>
         ) : (
           <StatusCard
@@ -412,7 +412,6 @@ export function ApiHeritageAnswer({
           <SourceReferences
             sources={state.sources.map((source) => ({
               id: source.source_id,
-              anchorId: "source-" + source.source_id,
               number: source.number,
               title: source.title,
               url: source.url,

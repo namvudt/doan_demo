@@ -271,14 +271,18 @@ export function HeritagesPage() {
         <section className="api-catalog-state">
           <StatusCard
             kind={
-              !app.capabilities && !app.capabilitiesError
-                ? "loading"
-                : "warning"
+              app.capabilitiesError
+                ? "error"
+                : app.capabilities
+                  ? "warning"
+                  : "loading"
             }
             title={
-              !app.capabilities && !app.capabilitiesError
-                ? "Đang kiểm tra catalog di sản…"
-                : "Backend chưa cung cấp catalog di sản"
+              app.capabilitiesError
+                ? "Không kiểm tra được kết nối catalog"
+                : app.capabilities
+                  ? "Backend chưa cung cấp catalog di sản"
+                  : "Đang kiểm tra catalog di sản…"
             }
           >
             {app.capabilitiesError ||
@@ -489,12 +493,18 @@ export function HeritageDetailPage() {
       <div className="page-shell narrow-page">
         <StatusCard
           kind={
-            !app.capabilities && !app.capabilitiesError ? "loading" : "warning"
+            app.capabilitiesError
+              ? "error"
+              : app.capabilities
+                ? "warning"
+                : "loading"
           }
           title={
-            !app.capabilities && !app.capabilitiesError
-              ? "Đang kiểm tra catalog di sản…"
-              : "Backend chưa cung cấp catalog di sản"
+            app.capabilitiesError
+              ? "Không kiểm tra được kết nối catalog"
+              : app.capabilities
+                ? "Backend chưa cung cấp catalog di sản"
+                : "Đang kiểm tra catalog di sản…"
           }
         >
           {app.capabilitiesError} <Link to={catalogPath}>Về thư viện</Link>.

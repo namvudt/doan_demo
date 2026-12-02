@@ -189,9 +189,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [api, apiSession, mode]);
 
   const accountId = account?.account_id;
+  const favoritesSupported =
+    capabilities?.features?.heritage_favorites === true;
   const refreshHeritageFavorites = useCallback(async () => {
-    if (mode !== "api" || !accountId) {
+    if (mode !== "api" || !apiSession || !accountId || !favoritesSupported) {
       setHeritageFavorites([]);
+      setHeritageFavoritesLoading(false);
+      setHeritageFavoritesError("");
       return;
     }
     setHeritageFavoritesLoading(true);
@@ -208,13 +212,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       if (epoch === identityEpoch.current) setHeritageFavoritesLoading(false);
     }
-  }, [accountId, mode, product]);
+  }, [accountId, apiSession, favoritesSupported, mode, product]);
   useEffect(() => {
     void refreshHeritageFavorites();
   }, [refreshHeritageFavorites]);
   const setHeritageFavorite = useCallback(
     async (id: string, saved: boolean) => {
       if (!accountId) throw new Error("Hãy đăng nhập tài khoản để lưu di sản.");
+      if (mode !== "api" || !favoritesSupported)
+        throw new Error("Backend chưa hỗ trợ lưu di tích.");
       const epoch = identityEpoch.current;
       const result = await product.favorite(id, saved);
       if (epoch !== identityEpoch.current) return;
@@ -224,7 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : current.filter((item) => item.heritage_id !== id),
       );
     },
-    [accountId, product],
+    [accountId, favoritesSupported, mode, product],
   );
 
   useEffect(() => {

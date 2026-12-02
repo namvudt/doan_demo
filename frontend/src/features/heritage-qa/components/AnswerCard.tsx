@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { Sparkles } from "lucide-react";
-import { Markdown } from "../../../ui/Markdown";
+import { Markdown, type MarkdownSourceRef } from "../../../ui/Markdown";
 
 export function AnswerCard({
   title = "Câu trả lời",
   meta,
   answer,
+  sources,
 }: {
   title?: string;
   meta: ReactNode;
   answer: string;
+  sources?: readonly MarkdownSourceRef[];
 }) {
   return (
     <section className="answer-card">
@@ -19,7 +21,7 @@ export function AnswerCard({
         </span>
         {meta}
       </div>
-      <Markdown>{answer}</Markdown>
+      <Markdown sources={sources}>{answer}</Markdown>
     </section>
   );
 }

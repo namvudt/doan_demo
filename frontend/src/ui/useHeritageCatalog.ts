@@ -149,7 +149,8 @@ export function useHeritageRecord(
           controller.signal,
         );
         const item = page.items.find((entry) => entry.slug === heritageId);
-        if (item || !page.has_more || !page.items.length) return item;
+        if (item) return app.api.heritage(item.heritage_id, controller.signal);
+        if (!page.has_more || !page.items.length) return undefined;
         offset = page.offset + page.items.length;
       }
     }

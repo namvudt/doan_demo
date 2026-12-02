@@ -19,6 +19,7 @@ export function ProfilePage() {
   const [profileError, setProfileError] = useState("");
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setBusy(true);
     setProfileError("");
     try {
       if (app.mode === "preview") {
@@ -32,6 +33,21 @@ export function ProfilePage() {
       setProfileError(
         reason instanceof Error ? reason.message : "Không thể cập nhật hồ sơ.",
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const refresh = async () => {
+    setBusy(true);
+    setProfileError("");
+    try {
+      await app.refreshAccountSession();
+    } catch (reason) {
+      setProfileError(
+        reason instanceof Error ? reason.message : "Không gia hạn được phiên.",
+      );
+    } finally {
+      setBusy(false);
     }
   };
   const logout = async () => {
@@ -211,21 +227,14 @@ export function ProfilePage() {
                     {profileError}
                   </p>
                 )}
-                <Button type="submit">Lưu thông tin tài khoản</Button>
+                <Button type="submit" disabled={busy}>
+                  Lưu thông tin tài khoản
+                </Button>
                 <Button
                   type="button"
                   tone="secondary"
-                  onClick={() =>
-                    void app
-                      .refreshAccountSession()
-                      .catch((reason: unknown) =>
-                        setProfileError(
-                          reason instanceof Error
-                            ? reason.message
-                            : "Không gia hạn được phiên.",
-                        ),
-                      )
-                  }
+                  disabled={busy}
+                  onClick={() => void refresh()}
                 >
                   Gia hạn phiên đăng nhập
                 </Button>

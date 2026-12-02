@@ -178,6 +178,9 @@ export function SiteHeader({
               <NavLink to="/map" onClick={() => setOpenAt("")}>
                 Bản đồ
               </NavLink>
+              <NavLink to="/bo-suu-tap" onClick={() => setOpenAt("")}>
+                Bộ sưu tập
+              </NavLink>
               {admin && (
                 <NavLink to="/admin/heritages" onClick={() => setOpenAt("")}>
                   Quản trị nội dung

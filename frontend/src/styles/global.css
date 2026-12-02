@@ -1330,9 +1330,9 @@ summary:focus-visible {
   height: 40px;
   display: grid;
   place-items: center;
-  color: #172118;
-  background: #cdb477;
-  border: 2px solid #f2ddaa;
+  color: var(--pin-text, #172118);
+  background: var(--pin-fill, #cdb477);
+  border: 2px solid var(--pin-border, #f2ddaa);
   border-radius: 18px 18px 18px 4px;
   transform: rotate(-45deg);
   box-shadow: 0 5px 15px #0008;
@@ -1342,14 +1342,77 @@ summary:focus-visible {
   transform: rotate(45deg);
 }
 .heritage-pin.illustrative span {
-  background: #bd9568;
-  border-color: #ecd1ae;
+  border-style: dashed;
+}
+.map-experience .cat-temple {
+  --pin-text: #fff8f5;
+  --pin-fill: #a63d33;
+  --pin-border: #f4c6bc;
+}
+.map-experience .cat-monument {
+  --pin-text: #1f190c;
+  --pin-fill: #c89d46;
+  --pin-border: #f6e4b6;
+}
+.map-experience .cat-archaeology {
+  --pin-text: #fff8f2;
+  --pin-fill: #8a5638;
+  --pin-border: #e7c9b6;
+}
+.map-experience .cat-museum {
+  --pin-text: #f2fbf9;
+  --pin-fill: #2d6a62;
+  --pin-border: #b4ded6;
 }
 .heritage-pin.selected span {
-  color: #fff;
-  background: #537865;
-  border-color: #b5d3bf;
-  transform: rotate(-45deg) scale(1.14);
+  border-color: #f5e2b5;
+  transform: rotate(-45deg) scale(1.18);
+  box-shadow:
+    0 0 0 4px #ffffff73,
+    0 8px 20px #000a;
+}
+.map-category-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 26px;
+  max-width: calc(100% - 32px);
+  z-index: 440;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #10241ce6;
+  border: 1px solid #3f5e4d;
+  color: #e2ebe4;
+  font-size: 0.72rem;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.map-category-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.map-category-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--pin-fill);
+  border: 1px solid #ffffff80;
+}
+.map-experience[data-map-provider="mapbox"] .map-category-legend {
+  bottom: 44px;
+}
+@media (max-width: 760px) {
+  .map-category-legend {
+    bottom: 44px;
+    gap: 4px 8px;
+    padding: 5px 9px;
+    font-size: 0.62rem;
+  }
 }
 .leaflet-control-attribution {
   background: #0d1513dc !important;
@@ -1715,6 +1778,11 @@ summary:focus-visible {
   border: 1px solid #2f4038;
   border-radius: 8px;
   background: #111c18;
+  scroll-margin-top: 100px;
+}
+.source-cards article:target {
+  outline: 2px solid #94702a;
+  outline-offset: 2px;
 }
 .source-number {
   width: 25px;

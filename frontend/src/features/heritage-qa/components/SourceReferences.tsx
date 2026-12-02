@@ -2,7 +2,6 @@ import { Badge } from "../../../ui/Ui";
 
 type SourceReference = {
   id: string;
-  anchorId?: string;
   number: number;
   title: string;
   url: string;
@@ -33,7 +32,7 @@ export function SourceReferences({
       {sources.length ? (
         <div className="source-cards">
           {sources.map((source) => (
-            <article key={source.id} id={source.anchorId}>
+            <article key={source.id} id={`source-${source.id}`} tabIndex={-1}>
               <span className="source-number">{source.number}</span>
               <div>
                 <a href={source.url} target="_blank" rel="noopener noreferrer">

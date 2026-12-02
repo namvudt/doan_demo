@@ -22,6 +22,28 @@ function safeReturnTo(value: unknown) {
     : "/chat";
 }
 
+function AuthConnectionStatus() {
+  const { capabilitiesError, refreshCapabilities } = useApp();
+  return (
+    <AuthLayout
+      eyebrow="API INTEGRATION"
+      title="Kết nối tài khoản"
+      description="Kiểm tra các phương thức truy cập do backend cung cấp."
+    >
+      {capabilitiesError ? (
+        <StatusCard kind="error" title="Không kết nối được backend">
+          <p>{capabilitiesError}</p>
+          <Button tone="secondary" onClick={() => void refreshCapabilities()}>
+            Thử lại
+          </Button>
+        </StatusCard>
+      ) : (
+        <StatusCard kind="loading" title="Đang kiểm tra tính năng tài khoản…" />
+      )}
+    </AuthLayout>
+  );
+}
+
 export function LoginPage() {
   const app = useApp();
   const preview = usePreview();
@@ -83,6 +105,8 @@ export function LoginPage() {
         {error && <p role="alert">{error}</p>}
       </AuthLayout>
     );
+
+  if (app.mode === "api" && !app.capabilities) return <AuthConnectionStatus />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -315,6 +339,8 @@ export function RegisterPage() {
     (key: keyof typeof values) =>
     (event: React.ChangeEvent<HTMLInputElement>) =>
       setValues((current) => ({ ...current, [key]: event.target.value }));
+
+  if (app.mode === "api" && !app.capabilities) return <AuthConnectionStatus />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();

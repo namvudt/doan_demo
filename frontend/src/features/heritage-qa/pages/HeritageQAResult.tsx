@@ -421,6 +421,7 @@ function ApiRunDetail({ runId }: { runId: string }) {
               }
               meta={<span>{state.result.duration.toFixed(2)} giây</span>}
               answer={state.result.final_response}
+              sources={state.sources}
             />
           ) : (
             <StatusCard
@@ -452,7 +453,6 @@ function ApiRunDetail({ runId }: { runId: string }) {
             eyebrow="CHỨNG CỨ ĐÃ TRUY XUẤT"
             sources={state.sources.map((source) => ({
               id: source.source_id,
-              anchorId: "source-" + source.source_id,
               number: source.number,
               url: source.url,
               title: source.title,

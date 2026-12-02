@@ -48,6 +48,16 @@ export function HeritageQAPage() {
         </div>
         {runId && (
           <div className="button-row">
+            {app.mode === "api" &&
+              app.capabilities?.features?.conversations &&
+              conversationId && (
+                <Link
+                  className="button secondary"
+                  to={`/hoi-dap?${new URLSearchParams({ conversation: conversationId })}`}
+                >
+                  Lịch sử hội thoại
+                </Link>
+              )}
             {state?.previous && (
               <Link
                 className="button secondary"
@@ -72,7 +82,7 @@ export function HeritageQAPage() {
       {!runId ? (
         <HeritageQAForm
           publicSite
-          key={location.key}
+          key={`${params.get("heritage") || ""}:${params.get("sample") || ""}`}
           onPreviewAttachment={(id, file) => setAttachment({ id, file })}
         />
       ) : app.mode === "api" ? (

@@ -2,13 +2,16 @@ import { Link } from "react-router-dom";
 import { Button } from "../../../components/Button";
 import { Field } from "../../../ui/Ui";
 import type { useHeritageChat } from "../hooks/useHeritageChat";
+import { heritageAnswerUrl } from "../publicQuestions";
 
 export function FollowUpComposer({
   chat,
   loading,
+  publicSite = false,
 }: {
   chat: ReturnType<typeof useHeritageChat>;
   loading: boolean;
+  publicSite?: boolean;
 }) {
   const {
     conversations,
@@ -27,7 +30,10 @@ export function FollowUpComposer({
   } = chat;
   if (!conversationSupported) return null;
   return (
-    <details className="chat-readiness-details">
+    <details
+      className="chat-readiness-details"
+      open={publicSite && selectedConversation ? true : undefined}
+    >
       <summary>Hội thoại và ngữ cảnh (tùy chọn)</summary>
       <Field label="Hội thoại đang dùng">
         <select
@@ -35,7 +41,9 @@ export function FollowUpComposer({
           disabled={loading || conversationBusy}
           onChange={(event) => chooseConversation(event.target.value)}
         >
-          <option value="">Câu hỏi độc lập</option>
+          <option value="">
+            {publicSite ? "Tạo hội thoại khi gửi" : "Câu hỏi độc lập"}
+          </option>
           {conversations.map((chat) => (
             <option
               key={chat.conversation_id}
@@ -89,7 +97,15 @@ export function FollowUpComposer({
               <article key={message.message_id}>
                 <strong>{message.role === "user" ? "Bạn" : "Trợ lý"}</strong>
                 <p>{message.content.slice(0, 700)}</p>
-                <Link to={`/chat/runs/${message.run_id}`}>Xem lượt xử lý</Link>
+                <Link
+                  to={
+                    publicSite
+                      ? heritageAnswerUrl(message.run_id, selectedConversation)
+                      : `/chat/runs/${message.run_id}`
+                  }
+                >
+                  Xem lượt xử lý
+                </Link>
               </article>
             ))}
           </details>

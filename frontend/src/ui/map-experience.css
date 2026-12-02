@@ -156,9 +156,9 @@
   width: 35px;
   height: 35px;
   border-radius: 50%;
-  background: #284b36;
-  border: 1px solid #7b9b72;
-  color: #f0deb0;
+  background: var(--pin-fill, #284b36);
+  border: 1px solid var(--pin-border, #7b9b72);
+  color: var(--pin-text, #f0deb0);
   font-size: 0.7rem;
   box-shadow:
     0 0 0 6px #83a07512,

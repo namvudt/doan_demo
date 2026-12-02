@@ -159,7 +159,16 @@ export function FavoritesPage() {
                 <p>Đồng bộ theo tài khoản, tách biệt với run đã đánh dấu.</p>
               </div>
             </div>
-            {!app.capabilities?.features?.heritage_favorites ? (
+            {app.capabilitiesError ? (
+              <StatusCard kind="error" title="Không kiểm tra được bộ sưu tập">
+                {app.capabilitiesError}
+                <Button onClick={() => void app.refreshCapabilities()}>
+                  Thử lại
+                </Button>
+              </StatusCard>
+            ) : !app.capabilities ? (
+              <StatusCard kind="loading" title="Đang kiểm tra bộ sưu tập…" />
+            ) : !app.capabilities.features?.heritage_favorites ? (
               <StatusCard
                 kind="warning"
                 title="Backend chưa cung cấp yêu thích di sản"

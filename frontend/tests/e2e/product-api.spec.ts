@@ -93,6 +93,7 @@ test.beforeEach(async ({ page }) => {
 test("account refresh/logout/login preserves favorites and conversations without automatic AI calls", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const capabilities = await (
     await page.request.get("/api/v1/capabilities")
   ).json();
@@ -112,6 +113,12 @@ test("account refresh/logout/login preserves favorites and conversations without
   };
   try {
     await page.goto("/register");
+    await expect(
+      page.getByRole("heading", { name: "Đăng ký", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page.getByRole("link", { name: "Đăng ký", exact: true }).click();
+    await expect(page).toHaveURL(/\/dang-ky$/);
     await page
       .getByRole("textbox", { name: "Tên hiển thị tài khoản", exact: true })
       .fill("Tài khoản kiểm thử");
@@ -169,17 +176,24 @@ test("account refresh/logout/login preserves favorites and conversations without
         })
       ).status(),
     ).toBe(401);
-    await navigate("/heritages");
+    await navigate("/di-san/di-tich");
     const card = page.locator(".heritage-card").first();
     const name = (await card.getByRole("heading").innerText()).trim();
     await card
-      .getByRole("button", { name: "Thêm yêu thích di sản", exact: true })
+      .getByRole("button", { name: "Lưu yêu thích", exact: true })
       .click();
     await expect(
-      card.getByRole("button", { name: "Bỏ yêu thích di sản", exact: true }),
+      card.getByRole("button", { name: "Đã yêu thích", exact: true }),
     ).toBeVisible();
-    await navigate("/favorites");
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page.getByRole("link", { name: "Bộ sưu tập", exact: true }).click();
+    await expect(page).toHaveURL(/\/bo-suu-tap$/);
     await expect(page.locator("main")).toContainText(name);
+    await navigate("/admin/heritages");
+    await expect(page).toHaveURL(/\/forbidden$/);
+    await expect(page.locator("main")).toContainText(
+      "vai trò admin do backend cấp",
+    );
     await navigate("/chat");
     await page
       .getByText("Hội thoại và ngữ cảnh (tùy chọn)", { exact: true })
@@ -224,8 +238,7 @@ test("account refresh/logout/login preserves favorites and conversations without
     ).toBe(401);
     token = "";
     await page.reload();
-    await navigate("/login");
-    await page.getByRole("button", { name: "Tài khoản", exact: true }).click();
+    await navigate("/dang-nhap");
     await page
       .getByRole("textbox", { name: "Email tài khoản", exact: true })
       .fill(email);
@@ -240,7 +253,8 @@ test("account refresh/logout/login preserves favorites and conversations without
       .click();
     token = ((await (await second).json()) as { access_token: string })
       .access_token;
-    await expect(page).toHaveURL(/\/chat$/);
+    await expect(page).toHaveURL(/\/$/);
+    await navigate("/chat");
     await page
       .getByText("Hội thoại và ngữ cảnh (tùy chọn)", { exact: true })
       .click();
@@ -253,7 +267,7 @@ test("account refresh/logout/login preserves favorites and conversations without
     await expect(page).toHaveURL(
       new RegExp(`/chat\\?conversation=${conversationId}$`),
     );
-    await navigate("/favorites");
+    await navigate("/bo-suu-tap");
     await expect(page.locator("main")).toContainText(name);
     await screenshot(page, "account-favorites.png");
     expect(

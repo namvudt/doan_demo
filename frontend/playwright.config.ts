@@ -153,7 +153,7 @@ export default defineConfig({
         viewport: { width: 1440, height: 1000 },
       },
     },
-    ...(!usesBackend
+    ...(!usesBackend || catalogIntegration || apiIntegration
       ? [
           {
             name: "mobile",

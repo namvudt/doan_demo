@@ -33,6 +33,8 @@ export function MapPage() {
   const app = useApp();
   const preview = usePreview();
   const catalog = useHeritageCatalog();
+  const mapSupported =
+    catalog.supported && app.capabilities?.features?.heritage_coordinates;
   const records = useMemo<HeritageDisplay[]>(
     () =>
       app.mode === "api"
@@ -49,13 +51,21 @@ export function MapPage() {
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const query = params.get("q") || "";
-  const province = params.get("province") || "";
+  const provinceParam = params.get("province");
   const category = params.get("category") || "";
   const selectedId = params.get("selected") || undefined;
   const provinces = useMemo(
     () => [...new Set(records.map((item) => item.province))].sort(),
     [records],
   );
+  const province =
+    provinceParam === "all"
+      ? ""
+      : provinceParam !== null
+        ? provinceParam
+        : app.mode === "api" && !selectedId && provinces.includes("Hà Nội")
+          ? "Hà Nội"
+          : "";
   const items = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("vi");
     return records.filter(
@@ -78,6 +88,7 @@ export function MapPage() {
       located.map((item) => ({
         id: item.id,
         name: item.name,
+        category: item.category,
         latitude: item.coordinates?.latitude,
         longitude: item.coordinates?.longitude,
         coordinateVerified: item.coordinates?.verified,
@@ -159,6 +170,7 @@ export function MapPage() {
   const select = (id: string) => {
     const next = new URLSearchParams(params);
     next.set("selected", id);
+    if (province && !next.has("province")) next.set("province", province);
     if (query) next.set("q", query);
     else next.delete("q");
     setParams(next, { replace: true });
@@ -166,8 +178,13 @@ export function MapPage() {
   };
   const updateFilter = (name: string, value: string) => {
     const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
-    else next.delete(name);
+    if (name === "province" && !value && app.mode === "api") {
+      next.set("province", "all");
+    } else if (value) {
+      next.set(name, value);
+    } else {
+      next.delete(name);
+    }
     next.delete("selected");
     setParams(next, { replace: true });
   };
@@ -175,7 +192,7 @@ export function MapPage() {
     setListOnly((value) => !value);
     setListCollapsed(false);
   };
-  if (app.mode === "api" && !catalog.supported)
+  if (app.mode === "api" && !mapSupported)
     return (
       <div className="page-shell">
         <header className="page-heading">
@@ -186,12 +203,18 @@ export function MapPage() {
         </header>
         <StatusCard
           kind={
-            !app.capabilities && !app.capabilitiesError ? "loading" : "warning"
+            app.capabilitiesError
+              ? "error"
+              : app.capabilities
+                ? "warning"
+                : "loading"
           }
           title={
-            !app.capabilities && !app.capabilitiesError
-              ? "Đang kiểm tra catalog di sản…"
-              : "API chưa cung cấp catalog có tọa độ"
+            app.capabilitiesError
+              ? "Không kiểm tra được kết nối bản đồ"
+              : app.capabilities
+                ? "API chưa cung cấp catalog có tọa độ"
+                : "Đang kiểm tra catalog di sản…"
           }
         >
           {app.capabilitiesError ||
@@ -304,7 +327,11 @@ export function MapPage() {
             <span>Đang lọc địa điểm</span>
             <button
               type="button"
-              onClick={() => setParams({}, { replace: true })}
+              onClick={() =>
+                setParams(app.mode === "api" ? { province: "all" } : {}, {
+                  replace: true,
+                })
+              }
             >
               Xóa bộ lọc
             </button>

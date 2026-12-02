@@ -12,6 +12,9 @@ test.use({ trace: "off" });
 
 type GuestSession = { token: string; sessionsUrl: string; revoked: boolean };
 const question = "Đây là di sản nào và có ý nghĩa gì?";
+const demoPhoto = fileURLToPath(
+  new URL("../../public/heritages/demo-thap-rua.jpg", import.meta.url),
+);
 const completedResults = new WeakMap<Page, Set<string>>();
 
 function waitForApi(
@@ -99,6 +102,18 @@ async function navigateInApp(page: Page, path: string) {
   }, path);
 }
 
+async function expectCitation(page: Page, answerSelector: string) {
+  const citation = page
+    .locator(answerSelector)
+    .getByRole("link", { name: /Nguồn minh họa API/ });
+  await expect(citation).toHaveAttribute("href", "#source-wiki_demo");
+  await citation.click();
+  await expect(page.locator("#source-wiki_demo:target")).toBeInViewport();
+  await expect(
+    page.locator("#source-wiki_demo").getByRole("link"),
+  ).toHaveAttribute("href", "https://example.org/heritage-demo");
+}
+
 test.beforeEach(async ({ page }) => {
   completedResults.set(page, new Set());
   page.on("response", (response) => {
@@ -181,6 +196,7 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
     await expect(page.locator(".source-cards article")).toHaveCount(
       sources.items.length,
     );
+    await expectCitation(page, ".answer-card");
 
     const bookmarkPromise = waitForApi(
       page,
@@ -305,10 +321,7 @@ test("@api uploaded image is owner-scoped and reload discards browser credential
   });
   const otherPage = await otherContext.newPage();
   try {
-    const imagePath = fileURLToPath(
-      new URL("../../public/demo-thap-rua.jpg", import.meta.url),
-    );
-    await page.locator('input[type="file"]').setInputFiles(imagePath);
+    await page.locator('input[type="file"]').setInputFiles(demoPhoto);
     await page
       .getByRole("textbox", { name: "Câu hỏi", exact: true })
       .fill("Mô tả các chi tiết kiến trúc nhìn thấy trong ảnh.");
@@ -359,5 +372,71 @@ test("@api uploaded image is owner-scoped and reload discards browser credential
     await revokeSession(page, guest);
     if (otherGuest) await revokeSession(otherPage, otherGuest);
     await otherContext.close();
+  }
+});
+
+test("@mobile public Q&A uploads a photo and reopens a cited answer from conversation history", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mở điều hướng" }).click();
+  await page
+    .getByRole("navigation", { name: "Điều hướng chính", exact: true })
+    .getByRole("link", { name: "Hỏi đáp", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/hoi-dap$/);
+  await page.getByRole("link", { name: "Tiếp tục với tư cách khách" }).click();
+  await expect(page).toHaveURL(/\/dang-nhap\?khach$/);
+  const issued = waitForApi(page, /\/sessions$/, "POST", 201);
+  await page.getByRole("button", { name: "Tạo phiên khách" }).click();
+  const response = await issued;
+  const guest = {
+    token: (await response.json()).access_token as string,
+    sessionsUrl: response.url(),
+    revoked: false,
+  };
+  try {
+    await page.getByLabel("Chọn ảnh để hỏi").setInputFiles(demoPhoto);
+    await expect(page.getByAltText("Ảnh tải lên")).toBeVisible();
+    await page
+      .getByRole("textbox", { name: "Nội dung câu hỏi" })
+      .fill(question);
+    const uploaded = waitForApi(page, /\/api\/v1\/assets$/, "POST", 201);
+    const created = waitForApi(page, /\/runs$/, "POST", 202);
+    const conversation = waitForApi(page, /\/conversations$/, "POST", 201);
+    await page
+      .getByRole("button", { name: "Gửi câu hỏi", exact: true })
+      .click();
+    const asset = await (await uploaded).json();
+    const run: RunView = await (await created).json();
+    const chat = await (await conversation).json();
+    expect(run.asset_id).toBe(asset.asset_id);
+    expect(chat.memory_enabled).toBe(false);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("luot"))
+      .toBe(run.run_id);
+    await expect(page.getByAltText("Ảnh di tích đã gửi")).toBeVisible();
+    await expectCitation(page, ".site-qa-answer-card .markdown");
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(390);
+
+    const messages = waitForApi(
+      page,
+      `/conversations/${chat.conversation_id}/messages`,
+    );
+    await page
+      .getByRole("link", { name: "Lịch sử hội thoại", exact: true })
+      .click();
+    expect((await (await messages).json()).items).toHaveLength(2);
+    await page.getByText("Lịch sử hội thoại (2)", { exact: true }).click();
+    await page.getByRole("link", { name: "Xem lượt xử lý" }).first().click();
+    await expect(page.locator(".site-qa-answer-card .markdown")).toContainText(
+      "DEMO",
+    );
+    expect(new URL(page.url()).searchParams.get("luot")).toBe(run.run_id);
+  } finally {
+    await revokeSession(page, guest);
   }
 });

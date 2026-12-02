@@ -320,6 +320,7 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
   const [asset, setAsset] = useState<AssetView | null>(null);
   const [imageUrl, setImageUrl] = useState<string>();
   const [runs, setRuns] = useState<RunView[]>([]);
+  const [historyError, setHistoryError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [error, setError] = useState("");
@@ -340,14 +341,18 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
   const historyGeneration = useRef(0);
   const loadRuns = useCallback(async () => {
     const generation = ++historyGeneration.current;
-    if (!app.apiSession) return setRuns([]);
+    if (publicSite || !app.apiSession) return setRuns([]);
+    setHistoryError("");
     try {
       const page = await app.api.runs({ limit: 12 });
       if (generation === historyGeneration.current) setRuns(page.items);
-    } catch {
-      /* surfaced by actions */
+    } catch (reason) {
+      if (generation === historyGeneration.current)
+        setHistoryError(
+          reason instanceof Error ? reason.message : "Không tải được lịch sử.",
+        );
     }
-  }, [app.api, app.apiSession]);
+  }, [app.api, app.apiSession, publicSite]);
   useEffect(() => {
     void loadRuns();
     return () => {
@@ -486,17 +491,20 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
         activeAsset = await app.api.useSample(selectedSample);
       if (!activeAsset) throw new Error("Không tạo được asset.");
       setAsset(activeAsset);
-      if (publicSite && conversationSupported && !publicConversation.current) {
+      if (
+        publicSite &&
+        conversationSupported &&
+        !selectedConversation &&
+        !publicConversation.current
+      ) {
         const conversation = await app.product.createConversation(
           question.trim().slice(0, 160),
-          true,
+          false,
         );
         publicConversation.current = conversation.conversation_id;
       }
       const conversationId = conversationSupported
-        ? publicSite
-          ? publicConversation.current
-          : selectedConversation
+        ? selectedConversation || publicConversation.current
         : "";
       const fingerprint = JSON.stringify({
         asset_id: activeAsset.asset_id,
@@ -587,6 +595,20 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
     }
   };
 
+  if (!app.apiSession && app.capabilitiesError)
+    return (
+      <div className={publicSite ? undefined : "page-shell"}>
+        <StatusCard kind="error" title="Không kết nối được dịch vụ hỏi đáp">
+          {app.capabilitiesError}{" "}
+          <Button
+            tone="secondary"
+            onClick={() => void app.refreshCapabilities()}
+          >
+            Thử lại
+          </Button>
+        </StatusCard>
+      </div>
+    );
   if (publicSite && !app.apiSession)
     return (
       <EmptyState
@@ -642,7 +664,11 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
         historyCount={runs.length}
         onRefreshHistory={() => void loadRuns()}
         history={
-          runs.length ? (
+          historyError ? (
+            <StatusCard kind="error" title="Không tải được lịch sử hỏi đáp">
+              {historyError}
+            </StatusCard>
+          ) : runs.length ? (
             <div className="history-list">
               {runs.map((run) => (
                 <Link to={`/chat/runs/${run.run_id}`} key={run.run_id}>
@@ -694,7 +720,24 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
             }
             title="Chưa thể gửi câu hỏi"
           >
-            {gate.message}
+            {app.capabilitiesError || gate.message}
+          </StatusCard>
+        )}
+        {app.capabilities && !conversationSupported && (
+          <StatusCard
+            kind="warning"
+            title="Backend chưa hỗ trợ lịch sử hội thoại"
+          />
+        )}
+        {app.apiSamplesError && (
+          <StatusCard kind="error" title="Không tải được ảnh mẫu">
+            {app.apiSamplesError}{" "}
+            <Button
+              tone="secondary"
+              onClick={() => void app.refreshApiSamples()}
+            >
+              Thử lại
+            </Button>
           </StatusCard>
         )}
         {preflight && (
@@ -760,7 +803,11 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
         maxUploadBytes={app.capabilities?.max_upload_bytes}
         context={
           <>
-            {!publicSite && <FollowUpComposer chat={chat} loading={loading} />}
+            <FollowUpComposer
+              chat={chat}
+              loading={loading}
+              publicSite={publicSite}
+            />
             {app.capabilities?.accuracy?.enabled ? (
               <details className="chat-readiness-details">
                 <summary>Gợi ý địa điểm (tùy chọn)</summary>
@@ -802,7 +849,7 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
           <Field label="Ảnh mẫu từ hệ thống">
             <select
               value={selectedSample}
-              disabled={loading}
+              disabled={loading || app.apiSamplesLoading}
               onChange={(event) => {
                 setDismissedHeritage(heritageId);
                 setSelectedSample(event.target.value);
