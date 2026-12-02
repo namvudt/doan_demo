@@ -10,8 +10,11 @@ docker compose @demo pull db
 docker compose @demo build api
 docker compose @demo up -d --no-build --pull never --wait
 docker compose @demo exec -T api python -m scripts.seed_catalog
+docker compose @demo exec -T api python -m scripts.seed_demo_accounts
 Invoke-RestMethod http://127.0.0.1:8001/health/ready
 ```
+
+Thông tin đăng nhập của hai tài khoản mẫu có trong [Tài khoản kiểm thử](docs/DEMO_ACCOUNTS.md).
 
 Để thử thêm hồ sơ Hà Nội, chạy trình lấy danh mục từ `dev` trong cùng container. Bước này cần truy cập Wikipedia và Wikimedia. Hồ sơ thiếu ảnh vẫn hiển thị trên bản đồ.
 
