@@ -215,9 +215,7 @@ class HeritageSearchEngine:
     def _search_evidence(self, monument_hint, query):
         identifier = self.catalog.resolve(monument_hint)
         terms = (
-            self.catalog.terms(identifier)
-            if identifier
-            else _fallback_entity_terms(monument_hint)
+            self.catalog.terms(identifier) if identifier else _fallback_entity_terms(monument_hint)
         )
         name = terms[0] if terms else ""
         attempts, sources, rejected = [], [], 0

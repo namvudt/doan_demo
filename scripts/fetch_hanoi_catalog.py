@@ -353,9 +353,7 @@ def fetch_wiki_batch(titles: list[str]) -> dict[str, dict]:
         redirects = {r["from"]: r["to"] for r in query.get("redirects", [])}
         normalized = {n["from"]: n["to"] for n in query.get("normalized", [])}
         pages_by_title = {
-            page["title"]: page
-            for page in query.get("pages", {}).values()
-            if "missing" not in page
+            page["title"]: page for page in query.get("pages", {}).values() if "missing" not in page
         }
         for title in chunk:
             resolved = normalized.get(title, title)
@@ -508,9 +506,7 @@ def main() -> int:
         # Validate against strict Pydantic schema before accepting.
         HeritageWrite.model_validate(record)
         items.append(record)
-        print(
-            f"[OK] {entry['name']} | coords=({lat:.5f}, {lon:.5f}) | img={storage_key or 'NONE'}"
-        )
+        print(f"[OK] {entry['name']} | coords=({lat:.5f}, {lon:.5f}) | img={storage_key or 'NONE'}")
         time.sleep(0.25)
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
