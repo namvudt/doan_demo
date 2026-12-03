@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ChevronDown,
-  ChevronUp,
   Layers3,
   List,
   Map,
+  MapPin,
   Maximize2,
   MessageSquareText,
   Minimize2,
@@ -14,117 +14,113 @@ import {
   Search,
 } from "lucide-react";
 import { useApp } from "../../app/AppContext";
+import { Breadcrumb } from "../../components/Breadcrumb";
+import { Button } from "../../components/Button";
+import { CatalogFilters } from "../../components/CatalogFilters";
+import { EmptyState } from "../../components/EmptyState";
 import { usePreview } from "../../preview/PreviewProvider";
 import { MapCanvas } from "../../ui/MapCanvas";
 import { ResilientImage } from "../../ui/ResilientImage";
-import { Button } from "../../components/Button";
-import { EmptyState } from "../../components/EmptyState";
-import { Badge, StatusCard } from "../../ui/Ui";
+import { StatusCard } from "../../ui/Ui";
 import {
   coordinateLabel,
   toHeritageDisplay,
   useHeritageCatalog,
   type HeritageDisplay,
 } from "../../ui/useHeritageCatalog";
-
-const mobileMap = () => window.matchMedia("(max-width: 760px)").matches;
+import {
+  categoryLabels,
+  heritageDetailPath,
+} from "../heritage/heritageCatalog";
+import { normalizeSearch } from "../heritage/heritageRegions";
+import "./map-page.css";
 
 export function MapPage() {
   const app = useApp();
   const preview = usePreview();
   const catalog = useHeritageCatalog();
+  const isApi = app.mode === "api";
   const mapSupported =
     catalog.supported && app.capabilities?.features?.heritage_coordinates;
   const records = useMemo<HeritageDisplay[]>(
-    () =>
-      app.mode === "api"
-        ? catalog.records.map(toHeritageDisplay)
-        : preview.heritages,
-    [app.mode, catalog.records, preview.heritages],
+    () => (isApi ? catalog.records.map(toHeritageDisplay) : preview.heritages),
+    [isApi, catalog.records, preview.heritages],
   );
+
   const [params, setParams] = useSearchParams();
   const [listOnly, setListOnly] = useState(false);
-  const [listCollapsed, setListCollapsed] = useState(mobileMap);
-  const [detailsCollapsed, setDetailsCollapsed] = useState(true);
+  const [listCollapsed, setListCollapsed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const viewButtonRef = useRef<HTMLButtonElement>(null);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
-  const navigate = useNavigate();
+
   const query = params.get("q") || "";
   const provinceParam = params.get("province");
   const category = params.get("category") || "";
   const selectedId = params.get("selected") || undefined;
   const provinces = useMemo(
-    () => [...new Set(records.map((item) => item.province))].sort(),
+    () =>
+      [...new Set(records.map((item) => item.province).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b, "vi"),
+      ),
     [records],
   );
+  const suggestedProvince =
+    isApi && !selectedId && provinces.includes("Hà Nội") ? "Hà Nội" : "";
   const province =
-    provinceParam === "all"
-      ? ""
-      : provinceParam !== null
-        ? provinceParam
-        : app.mode === "api" && !selectedId && provinces.includes("Hà Nội")
-          ? "Hà Nội"
-          : "";
+    provinceParam === "all" ? "" : (provinceParam ?? suggestedProvince);
   const items = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("vi");
+    const normalized = normalizeSearch(query);
     return records.filter(
       (item) =>
         item.publicationStatus === "published" &&
-        (!normalized ||
-          `${item.name} ${item.province} ${item.tags.join(" ")}`
-            .toLocaleLowerCase("vi")
-            .includes(normalized)) &&
         (!province || item.province === province) &&
-        (!category || item.category === category),
+        (!category || item.category === category) &&
+        (!normalized ||
+          normalizeSearch(
+            `${item.name} ${item.province} ${item.address} ${item.tags.join(" ")}`,
+          ).includes(normalized)),
     );
   }, [records, query, province, category]);
-  const located = useMemo(
-    () => items.filter((item) => item.coordinates),
-    [items],
-  );
   const mapItems = useMemo(
     () =>
-      located.map((item) => ({
-        id: item.id,
-        name: item.name,
-        category: item.category,
-        latitude: item.coordinates?.latitude,
-        longitude: item.coordinates?.longitude,
-        coordinateVerified: item.coordinates?.verified,
-      })),
-    [located],
+      items.flatMap((item) =>
+        item.coordinates
+          ? [
+              {
+                id: item.id,
+                name: item.name,
+                subtitle: item.province,
+                category: item.category,
+                latitude: item.coordinates.latitude,
+                longitude: item.coordinates.longitude,
+                coordinateVerified: item.coordinates.verified,
+              },
+            ]
+          : [],
+      ),
+    [items],
   );
   const selected = items.find((item) => item.id === selectedId) || items[0];
 
-  // Account for wrapped banners and browser text zoom without a fixed map height.
   useEffect(() => {
-    const workspace = workspaceRef.current;
-    const shell = workspace?.closest(".app-main-shell");
-    if (!workspace || !shell) return;
-    const chrome = shell.querySelectorAll<HTMLElement>(
-      ":scope > .app-topbar, :scope > .preview-banner, :scope > .api-banner, :scope > .app-footer",
-    );
-    const measure = () => {
-      const height = Array.from(chrome).reduce(
-        (total, element) => total + element.getBoundingClientRect().height,
-        0,
-      );
-      workspace.style.setProperty(
-        "--map-shell-height",
-        `${Math.ceil(height)}px`,
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    chrome.forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
-  }, [app.mode, catalog.supported]);
+    const results = resultsRef.current;
+    const card = results?.querySelector('.map-result[aria-pressed="true"]');
+    if (!selectedId || !results || !card?.getClientRects().length) return;
+    const visible = results.getBoundingClientRect();
+    const bounds = card.getBoundingClientRect();
+    if (bounds.bottom > visible.bottom)
+      results.scrollTop += bounds.bottom - visible.bottom + 6;
+    else if (bounds.top < visible.top)
+      results.scrollTop -= visible.top - bounds.top + 6;
+  }, [selectedId, listOnly, listCollapsed, items]);
 
-  // The expanded view is an in-app dialog; Leaflet stays in its original node.
+  // An expanded view retains the Leaflet instance and keeps focus in the dialog.
   useEffect(() => {
     if (!expanded) return;
-    const workspace = workspaceRef.current;
     const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -134,6 +130,7 @@ export function MapPage() {
         event.preventDefault();
         setExpanded(false);
       }
+      const workspace = workspaceRef.current;
       if (event.key !== "Tab" || !workspace) return;
       const controls = Array.from(
         workspace.querySelectorAll<HTMLElement>(
@@ -167,349 +164,376 @@ export function MapPage() {
     };
   }, [expanded]);
 
-  const select = (id: string) => {
-    const next = new URLSearchParams(params);
+  const select = (id: string, fromMarker = false) => {
+    const next = new URLSearchParams(window.location.search);
     next.set("selected", id);
     if (province && !next.has("province")) next.set("province", province);
-    if (query) next.set("q", query);
-    else next.delete("q");
     setParams(next, { replace: true });
-    if (mobileMap() && !listOnly) setListCollapsed(true);
-  };
-  const updateFilter = (name: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (name === "province" && !value && app.mode === "api") {
-      next.set("province", "all");
-    } else if (value) {
-      next.set(name, value);
-    } else {
-      next.delete(name);
+    setDetailsOpen(fromMarker);
+    if (!fromMarker && window.matchMedia("(max-width: 760px)").matches) {
+      setListOnly(false);
+      viewButtonRef.current?.focus({ preventScroll: true });
     }
+  };
+
+  const updateFilter = (name: string, value: string) => {
+    // History can advance before React paints the previous filter change.
+    const next = new URLSearchParams(window.location.search);
+    if (name === "province" && !value && isApi) next.set("province", "all");
+    else if (value) next.set(name, value);
+    else next.delete(name);
+    if (
+      name !== "province" &&
+      isApi &&
+      next.has("selected") &&
+      !next.has("province")
+    )
+      next.set("province", province || "all");
     next.delete("selected");
     setParams(next, { replace: true });
+    setDetailsOpen(false);
   };
-  const toggleListOnly = () => {
-    setListOnly((value) => !value);
-    setListCollapsed(false);
+  const clearFilters = () => {
+    setParams(isApi ? { province: "all" } : {}, { replace: true });
+    setDetailsOpen(false);
   };
-  if (app.mode === "api" && !mapSupported)
-    return (
-      <div className="page-shell">
-        <header className="page-heading">
-          <div>
-            <span className="eyebrow">BẢN ĐỒ</span>
-            <h1>Bản đồ di sản</h1>
-          </div>
-        </header>
-        <StatusCard
-          kind={
-            app.capabilitiesError
-              ? "error"
-              : app.capabilities
-                ? "warning"
-                : "loading"
-          }
-          title={
-            app.capabilitiesError
-              ? "Không kiểm tra được kết nối bản đồ"
-              : app.capabilities
-                ? "API chưa cung cấp catalog có tọa độ"
-                : "Đang kiểm tra catalog di sản…"
-          }
-        >
-          {app.capabilitiesError ||
-            "Chưa có dữ liệu bản đồ từ backend đã kết nối."}
-        </StatusCard>
-      </div>
-    );
+
   return (
-    <div
-      ref={workspaceRef}
-      className={`map-page-v2 ${listCollapsed ? "is-list-collapsed" : ""} ${listOnly ? "is-list-only" : ""} ${expanded ? "is-expanded" : ""} ${detailsCollapsed ? "is-detail-compact" : "is-detail-open"}`}
-      role={expanded ? "dialog" : undefined}
-      aria-modal={expanded || undefined}
-      aria-label={expanded ? "Bản đồ di sản mở rộng" : undefined}
-    >
-      <header className="map-workspace-toolbar">
-        <div className="map-workspace-heading">
-          <span className="eyebrow">BẢN ĐỒ DI SẢN</span>
-          <h1>Khám phá theo địa điểm</h1>
-        </div>
-        <div className="map-workspace-tools">
-          <button
-            type="button"
-            className="map-layout-button"
-            aria-label={listCollapsed ? "Mở danh sách" : "Thu gọn danh sách"}
-            aria-controls="map-results-panel"
-            aria-expanded={!listCollapsed}
-            disabled={listOnly}
-            onClick={() => setListCollapsed((value) => !value)}
-          >
-            {listCollapsed ? (
-              <PanelLeftOpen size={17} />
-            ) : (
-              <PanelLeftClose size={17} />
-            )}
-            <span>{listCollapsed ? "Danh sách" : "Thu gọn"}</span>
-          </button>
-          <button
-            type="button"
-            className="map-layout-button"
-            aria-label={listOnly ? "Hiện bản đồ" : "Chỉ danh sách"}
-            aria-pressed={listOnly}
-            onClick={toggleListOnly}
-          >
-            {listOnly ? <Map size={17} /> : <List size={17} />}
-            <span>{listOnly ? "Hiện bản đồ" : "Chỉ danh sách"}</span>
-          </button>
-          <button
-            ref={expandButtonRef}
-            type="button"
-            className="map-layout-button map-expand-button"
-            aria-label={expanded ? "Thu gọn bản đồ" : "Mở rộng bản đồ"}
-            aria-pressed={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-            <span>{expanded ? "Thu nhỏ" : "Mở rộng"}</span>
-          </button>
-        </div>
+    <div className="page-shell site-map-page">
+      <Breadcrumb to="/" label="Trang chủ" current="Bản đồ" />
+      <header className="site-page-heading">
+        <h1>Bản đồ di sản</h1>
+        <p>Tìm địa điểm theo tên, địa phương hoặc loại hình di tích.</p>
       </header>
-      <aside
-        id="map-results-panel"
-        className="map-list-panel"
-        aria-label="Tìm và chọn địa điểm"
-        hidden={listCollapsed}
-      >
-        <div className="map-list-intro">
-          <strong>Tìm điểm đến của bạn</strong>
-          <span>Chọn địa điểm để xem vị trí và câu chuyện.</span>
-          {app.mode === "api" && <Badge tone="green">Dữ liệu backend</Badge>}
-        </div>
-        <label className="search-field">
-          <Search size={17} />
-          <span className="sr-only">Tìm trên bản đồ</span>
-          <input
-            value={query}
-            onChange={(e) => updateFilter("q", e.target.value)}
-            placeholder="Tên, địa phương hoặc chủ đề…"
-          />
-        </label>
-        <div className="map-filter-row">
-          <label>
-            <span className="sr-only">Lọc địa phương</span>
-            <select
-              value={province}
-              onChange={(e) => updateFilter("province", e.target.value)}
-            >
-              <option value="">Mọi địa phương</option>
-              {provinces.map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">Lọc loại hình</span>
-            <select
-              value={category}
-              onChange={(e) => updateFilter("category", e.target.value)}
-            >
-              <option value="">Mọi loại hình</option>
-              <option value="monument">Di tích</option>
-              <option value="temple">Tín ngưỡng</option>
-              <option value="museum">Bảo tàng</option>
-              <option value="archaeology">Khảo cổ</option>
-            </select>
-          </label>
-        </div>
-        {(query || province || category) && (
-          <div className="map-filter-actions">
-            <span>Đang lọc địa điểm</span>
-            <button
-              type="button"
-              onClick={() =>
-                setParams(app.mode === "api" ? { province: "all" } : {}, {
-                  replace: true,
-                })
-              }
-            >
-              Xóa bộ lọc
-            </button>
-          </div>
-        )}
-        <div className="map-list-summary" aria-live="polite">
-          <strong>{items.length} địa điểm</strong>
-          <span>{located.length} có tọa độ</span>
-        </div>
-        <div className="map-results">
-          {catalog.error && (
-            <StatusCard kind="error" title="Không tải được dữ liệu bản đồ">
-              {catalog.error}{" "}
+
+      {isApi && !mapSupported ? (
+        app.capabilitiesError ? (
+          <StatusCard
+            kind="error"
+            title="Không kiểm tra được kết nối bản đồ"
+            action={
               <Button
                 tone="secondary"
-                disabled={catalog.loading}
-                onClick={catalog.refresh}
+                onClick={() => void app.refreshCapabilities()}
               >
                 Thử lại
               </Button>
-            </StatusCard>
-          )}
-          {catalog.hasMore && (
+            }
+          >
+            {app.capabilitiesError}
+          </StatusCard>
+        ) : app.capabilities ? (
+          <StatusCard
+            kind="warning"
+            title="API chưa cung cấp catalog có tọa độ"
+          />
+        ) : (
+          <StatusCard kind="loading" title="Đang kiểm tra kết nối bản đồ…" />
+        )
+      ) : (
+        <>
+          {catalog.error && (
             <StatusCard
-              kind="warning"
-              title={`Đã tải ${records.length}/${catalog.total} hồ sơ`}
+              kind="error"
+              title="Không tải được danh mục địa điểm"
+              action={
+                <Button
+                  tone="secondary"
+                  disabled={catalog.loading}
+                  onClick={catalog.refresh}
+                >
+                  Thử lại
+                </Button>
+              }
             >
-              Bộ lọc áp dụng trên các hồ sơ đã tải.{" "}
-              <Button
-                tone="secondary"
-                disabled={catalog.loading}
-                onClick={catalog.loadMore}
-              >
-                Tải thêm hồ sơ
-              </Button>
+              {catalog.error}
             </StatusCard>
           )}
           {catalog.loading && !records.length ? (
             <StatusCard kind="loading" title="Đang tải địa điểm từ backend…" />
-          ) : items.length ? (
-            items.map((item, index) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={item.id === selected?.id}
-                className={
-                  item.id === selected?.id
-                    ? "map-result selected"
-                    : "map-result"
-                }
-                onClick={() => select(item.id)}
+          ) : (
+            (!catalog.error || records.length > 0) && (
+              <div
+                ref={workspaceRef}
+                className={`map-page-v2 ${listCollapsed ? "is-list-collapsed" : ""} ${listOnly ? "is-list-only" : ""} ${expanded ? "is-expanded" : ""}`}
+                role={expanded ? "dialog" : undefined}
+                aria-modal={expanded || undefined}
+                aria-label={expanded ? "Bản đồ di sản mở rộng" : undefined}
               >
-                <span className="map-result-visual" aria-hidden="true">
-                  <ResilientImage
-                    src={item.media[0]?.url}
-                    alt=""
-                    className="map-result-image"
-                    retryable={false}
+                <div className="map-workspace-toolbar">
+                  <span className="map-data-source">
+                    {isApi
+                      ? "Dữ liệu backend"
+                      : "UI Preview · Dữ liệu minh họa"}
+                  </span>
+                  <div className="map-workspace-tools">
+                    <Button
+                      type="button"
+                      tone="secondary"
+                      className="map-collapse-button"
+                      aria-label={
+                        listCollapsed ? "Mở danh sách" : "Thu gọn danh sách"
+                      }
+                      aria-controls="map-results-panel"
+                      aria-expanded={!listCollapsed}
+                      disabled={listOnly}
+                      onClick={() => setListCollapsed((value) => !value)}
+                    >
+                      {listCollapsed ? (
+                        <PanelLeftOpen size={17} />
+                      ) : (
+                        <PanelLeftClose size={17} />
+                      )}
+                      <span>
+                        {listCollapsed ? "Mở danh sách" : "Thu gọn danh sách"}
+                      </span>
+                    </Button>
+                    <button
+                      ref={viewButtonRef}
+                      type="button"
+                      className="button secondary"
+                      aria-label={listOnly ? "Hiện bản đồ" : "Chỉ danh sách"}
+                      aria-pressed={listOnly}
+                      onClick={() => {
+                        setListOnly((value) => !value);
+                        setListCollapsed(false);
+                      }}
+                    >
+                      {listOnly ? <Map size={17} /> : <List size={17} />}
+                      <span>{listOnly ? "Hiện bản đồ" : "Chỉ danh sách"}</span>
+                    </button>
+                    <button
+                      ref={expandButtonRef}
+                      type="button"
+                      className="button secondary map-expand-button"
+                      aria-label={
+                        expanded ? "Thu gọn bản đồ" : "Mở rộng bản đồ"
+                      }
+                      aria-pressed={expanded}
+                      onClick={() => setExpanded((value) => !value)}
+                    >
+                      {expanded ? (
+                        <Minimize2 size={17} />
+                      ) : (
+                        <Maximize2 size={17} />
+                      )}
+                      <span>{expanded ? "Thu nhỏ" : "Mở rộng"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="map-filter-panel">
+                  <CatalogFilters
+                    query={query}
+                    placeholder="Tên di tích hoặc địa danh"
+                    searchLabel="Tìm trên bản đồ"
+                    onChange={updateFilter}
+                    filters={[
+                      {
+                        name: "province",
+                        label: "Lọc địa phương",
+                        all: "Mọi địa phương",
+                        options: provinces.map((item) => [item, item]),
+                        value: province,
+                      },
+                      {
+                        name: "category",
+                        label: "Lọc loại hình",
+                        all: "Mọi loại hình",
+                        options: Object.entries(categoryLabels),
+                        value: category,
+                      },
+                    ]}
                   />
-                  <span className="result-pin">{index + 1}</span>
-                </span>
-                <span className="map-result-copy">
-                  <strong>{item.name}</strong>
-                  <small>{item.province}</small>
-                  <small className="map-coordinate-note">
-                    {coordinateLabel(item)}
-                  </small>
-                </span>
-              </button>
-            ))
-          ) : !catalog.error ? (
-            <EmptyState title="Không có kết quả" icon={<Search size={24} />}>
-              Thử từ khóa khác hoặc xóa bộ lọc.
-            </EmptyState>
-          ) : null}
-        </div>
-      </aside>
-      <section
-        className="map-stage"
-        aria-label="Vị trí di sản"
-        hidden={listOnly}
-      >
-        <div className="map-surface">
-          <MapCanvas
-            items={mapItems}
-            selectedId={selected?.id}
-            focusSelected={Boolean(selectedId)}
-            visible={!listOnly && located.length > 0}
-            onSelect={select}
-            onLocationError={(message) => app.notify(message, "error")}
-          />
-          {!located.length && (
-            <div className="map-no-coordinates">
-              {catalog.loading ? (
-                <StatusCard kind="loading" title="Đang tải vị trí di sản…" />
-              ) : catalog.error ? (
-                <StatusCard kind="error" title="Không tải được vị trí di sản">
-                  {catalog.error}
-                </StatusCard>
-              ) : (
-                <EmptyState
-                  title="Không có dữ liệu vị trí"
-                  icon={<Layers3 size={27} />}
-                >
-                  Các hồ sơ phù hợp chưa có tọa độ hợp lệ. Thử thay đổi bộ lọc.
-                </EmptyState>
-              )}
-            </div>
-          )}
-        </div>
-        {selected && (
-          <article className="map-preview-card" aria-label="Địa điểm đang chọn">
-            <div className="map-selection-copy">
-              <ResilientImage
-                src={selected.media[0]?.url}
-                alt={selected.media[0]?.alt || selected.name}
-                className="map-selection-image"
-                label={selected.name}
-                retryable={false}
-              />
-              <div className="map-selection-text">
-                <span className="eyebrow">ĐANG CHỌN · {selected.province}</span>
-                <h2>{selected.name}</h2>
-              </div>
-              <button
-                type="button"
-                className="map-detail-toggle"
-                aria-label={
-                  detailsCollapsed
-                    ? "Mở rộng thông tin địa điểm"
-                    : "Thu gọn thông tin địa điểm"
-                }
-                aria-controls="map-selection-details"
-                aria-expanded={!detailsCollapsed}
-                onClick={() => setDetailsCollapsed((value) => !value)}
-              >
-                {detailsCollapsed ? (
-                  <ChevronUp size={19} />
-                ) : (
-                  <ChevronDown size={19} />
+                  {(query || province || category) && (
+                    <button
+                      type="button"
+                      className="map-clear-filters"
+                      onClick={clearFilters}
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  )}
+                </div>
+
+                {catalog.hasMore && (
+                  <StatusCard
+                    kind="info"
+                    title={`Đã tải ${records.length}/${catalog.total} hồ sơ`}
+                    action={
+                      <Button
+                        tone="secondary"
+                        disabled={catalog.loading}
+                        onClick={catalog.loadMore}
+                      >
+                        Tải thêm hồ sơ
+                      </Button>
+                    }
+                  >
+                    Bộ lọc áp dụng trên các hồ sơ đã tải.
+                  </StatusCard>
                 )}
-              </button>
-            </div>
-            <div className="map-preview-actions">
-              <Link
-                to={`/heritages/${selected.id}`}
-                className="button secondary"
-              >
-                Xem hồ sơ
-              </Link>
-              <Button
-                onClick={() =>
-                  navigate(`/chat?heritage=${encodeURIComponent(selected.id)}`)
-                }
-              >
-                <MessageSquareText size={16} /> Hỏi trong Chat
-              </Button>
-            </div>
-            <div
-              id="map-selection-details"
-              className="map-selection-details"
-              hidden={detailsCollapsed}
-            >
-              <p>{selected.introduction}</p>
-              <div className="card-meta">
-                <Badge tone={selected.coordinates?.verified ? "green" : "gold"}>
-                  {coordinateLabel(selected)}
-                </Badge>
-                <span>
-                  {app.mode === "api"
-                    ? "Dữ liệu backend"
-                    : "Dữ liệu UI Preview"}
-                </span>
+
+                <div className="map-workspace-body">
+                  <aside
+                    id="map-results-panel"
+                    className="map-list-panel"
+                    aria-label="Danh sách địa điểm"
+                    hidden={listCollapsed}
+                  >
+                    <div className="map-list-summary" aria-live="polite">
+                      <strong>{items.length} địa điểm</strong>
+                      <span>{mapItems.length} có tọa độ</span>
+                    </div>
+                    <div ref={resultsRef} className="map-results">
+                      {items.length ? (
+                        items.map((item) => (
+                          <article className="map-result-card" key={item.id}>
+                            <button
+                              type="button"
+                              aria-pressed={item.id === selected?.id}
+                              className="map-result"
+                              onClick={() => select(item.id)}
+                            >
+                              <ResilientImage
+                                src={item.media[0]?.url}
+                                alt=""
+                                className="map-result-image"
+                                retryable={false}
+                              />
+                              <span className="map-result-copy">
+                                <strong>{item.name}</strong>
+                                <small>
+                                  {[
+                                    categoryLabels[item.category],
+                                    item.province,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </small>
+                                {!item.coordinates && (
+                                  <small>Chưa có tọa độ</small>
+                                )}
+                              </span>
+                            </button>
+                            {listOnly && (
+                              <Link
+                                to={heritageDetailPath(item)}
+                                className="button ghost map-result-link"
+                              >
+                                Xem hồ sơ
+                              </Link>
+                            )}
+                          </article>
+                        ))
+                      ) : (
+                        <EmptyState
+                          title="Không có kết quả"
+                          icon={<Search size={23} />}
+                        >
+                          Thử từ khóa khác hoặc xóa bộ lọc.
+                        </EmptyState>
+                      )}
+                    </div>
+                  </aside>
+
+                  <section
+                    className="map-stage"
+                    aria-label="Vị trí di sản"
+                    hidden={listOnly}
+                  >
+                    <div className="map-surface">
+                      <MapCanvas
+                        items={mapItems}
+                        selectedId={selected?.id}
+                        focusSelected={Boolean(selectedId)}
+                        visible={!listOnly && mapItems.length > 0}
+                        onSelect={(id) => select(id, true)}
+                        onLocationError={(message) =>
+                          app.notify(message, "error")
+                        }
+                      />
+                      {!mapItems.length && (
+                        <div className="map-no-coordinates">
+                          <EmptyState
+                            title="Không có dữ liệu vị trí"
+                            icon={<Layers3 size={27} />}
+                          >
+                            {items.length
+                              ? "Các địa điểm trong danh sách chưa có tọa độ."
+                              : "Thử thay đổi bộ lọc để tìm địa điểm có tọa độ."}
+                          </EmptyState>
+                        </div>
+                      )}
+                    </div>
+                    {selected && (
+                      <article
+                        className="map-preview-card"
+                        aria-label="Địa điểm đang chọn"
+                      >
+                        <div className="map-selection-copy">
+                          <ResilientImage
+                            src={selected.media[0]?.url}
+                            alt={selected.media[0]?.alt || selected.name}
+                            className="map-selection-image"
+                            label={selected.name}
+                            retryable={false}
+                          />
+                          <div className="map-selection-text">
+                            <p>
+                              <MapPin size={14} aria-hidden="true" />{" "}
+                              {selected.province || "Chưa có địa phương"}
+                              {!selected.coordinates && " · Chưa có tọa độ"}
+                            </p>
+                            <h2>{selected.name}</h2>
+                          </div>
+                          <Button
+                            type="button"
+                            tone="ghost"
+                            className="map-detail-toggle"
+                            aria-label={
+                              detailsOpen
+                                ? "Thu gọn thông tin địa điểm"
+                                : "Mở rộng thông tin địa điểm"
+                            }
+                            aria-controls="map-selection-details"
+                            aria-expanded={detailsOpen}
+                            onClick={() => setDetailsOpen((value) => !value)}
+                          >
+                            <ChevronDown size={19} aria-hidden="true" />
+                          </Button>
+                        </div>
+                        <div className="map-preview-actions">
+                          <Link
+                            to={heritageDetailPath(selected)}
+                            className="button primary"
+                          >
+                            Xem hồ sơ
+                          </Link>
+                          <Link
+                            to={`/hoi-dap?${new URLSearchParams({ heritage: selected.id })}`}
+                            className="button secondary"
+                          >
+                            <MessageSquareText size={16} /> Hỏi về di sản
+                          </Link>
+                        </div>
+                        <div
+                          id="map-selection-details"
+                          className="map-selection-details"
+                          hidden={!detailsOpen}
+                        >
+                          <p>{selected.introduction}</p>
+                          <span>{coordinateLabel(selected)}</span>
+                        </div>
+                      </article>
+                    )}
+                  </section>
+                </div>
               </div>
-            </div>
-          </article>
-        )}
-      </section>
+            )
+          )}
+        </>
+      )}
     </div>
   );
 }

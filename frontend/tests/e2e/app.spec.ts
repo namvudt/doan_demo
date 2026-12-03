@@ -27,6 +27,14 @@ async function navigateInApp(page: Page, path: string) {
   }, path);
 }
 
+async function openSiteMenu(page: Page, name: string) {
+  await page.getByRole("button", { name: "Mở điều hướng" }).click();
+  await page
+    .getByRole("navigation", { name: "Điều hướng chính", exact: true })
+    .getByRole("link", { name, exact: true })
+    .click();
+}
+
 test.beforeEach(async ({ page }) => {
   // Preview E2E is hermetic: only the local Vite origin may be requested.
   await page.route(/^https?:\/\//, async (route) => {
@@ -43,7 +51,7 @@ test("protected Preview routes return to the intended page after login", async (
   page,
 }) => {
   await page.goto("/favorites");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/dang-nhap$/);
   await expect(
     page.getByRole("heading", { name: "Đăng nhập", exact: true }),
   ).toBeVisible();
@@ -54,11 +62,22 @@ test("protected Preview routes return to the intended page after login", async (
 
   await expect(page).toHaveURL(/\/favorites$/);
   await expect(
-    page.getByRole("heading", { name: "Những điều bạn muốn quay lại" }),
+    page.getByRole("heading", { name: "Bộ sưu tập của bạn" }),
   ).toBeVisible();
+  await expect(page.locator(".site-header")).toBeVisible();
+  await openSiteMenu(page, "Hồ sơ của bạn");
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.locator(".site-header")).toBeVisible();
+  await expect(page.getByLabel("Tên hiển thị")).toHaveValue("Nguyễn Minh Anh");
+  await page.getByLabel("Tên hiển thị").fill("Minh Anh kiểm thử");
+  await page.getByRole("button", { name: "Lưu trong Preview" }).click();
   await expect(
-    page.getByText("Nguyễn Minh Anh", { exact: true }),
+    page.getByRole("heading", { name: "Minh Anh kiểm thử", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(page).toHaveURL(/\/dang-nhap$/);
+  await page.goto("/profile");
+  await expect(page).toHaveURL(/\/dang-nhap$/);
 });
 
 test("catalog, detail, favorites and map share one Preview identity", async ({
@@ -70,11 +89,13 @@ test("catalog, detail, favorites and map share one Preview identity", async ({
   await expect(page.locator(".heritage-card")).toHaveCount(1);
   await page.getByRole("heading", { name: "Văn Miếu – Quốc Tử Giám" }).click();
 
-  await expect(page).toHaveURL(/\/heritages\/preview-heritage-van-mieu$/);
+  await expect(page).toHaveURL(/\/di-san\/di-tich\/van-mieu-quoc-tu-giam$/);
   await expect(
     page.getByRole("heading", { name: "Văn Miếu – Quốc Tử Giám", level: 1 }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Yêu thích", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Lưu yêu thích", exact: true })
+    .click();
   await expect(
     page.getByRole("button", { name: "Đã yêu thích", exact: true }),
   ).toBeVisible();
@@ -86,11 +107,12 @@ test("catalog, detail, favorites and map share one Preview identity", async ({
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Xem hồ sơ" })).toBeVisible();
 
-  await page.locator('.main-nav a[href="/favorites"]').click();
-  const savedItem = page.locator(".saved-list article").filter({
+  await openSiteMenu(page, "Bộ sưu tập");
+  const savedItem = page.locator(".heritage-card").filter({
     hasText: "Văn Miếu – Quốc Tử Giám",
   });
   await expect(savedItem).toBeVisible();
+  await expect(page.locator(".site-header")).toBeVisible();
   await savedItem.getByRole("button", { name: "Bỏ lưu" }).click();
   await expect(savedItem).toHaveCount(0);
 });
@@ -101,7 +123,7 @@ test("admin CRUD immediately updates the public catalog and map", async ({
   const initialName = "Di sản kiểm thử E2E";
   const updatedName = "Di sản E2E đã cập nhật";
   await login(page, "admin@preview.local");
-  await page.locator('a[href="/admin/heritages"]').first().click();
+  await openSiteMenu(page, "Quản trị nội dung");
   await expect(page).toHaveURL(/\/admin\/heritages$/);
 
   await page.getByRole("button", { name: "Thêm di sản" }).click();
@@ -136,10 +158,8 @@ test("admin CRUD immediately updates the public catalog and map", async ({
     .fill(initialName);
   await expect(page.getByRole("heading", { name: initialName })).toBeVisible();
 
-  await page.locator('.main-nav a[href="/map"]').click();
-  await page
-    .getByRole("textbox", { name: "Tìm trên bản đồ" })
-    .fill(initialName);
+  await openSiteMenu(page, "Bản đồ");
+  await page.getByLabel("Tìm trên bản đồ").fill(initialName);
   await page
     .locator(".map-results")
     .getByRole("button", { name: new RegExp(initialName) })
@@ -148,7 +168,7 @@ test("admin CRUD immediately updates the public catalog and map", async ({
     page.getByRole("heading", { name: initialName, level: 2 }),
   ).toBeVisible();
 
-  await page.locator('a[href="/admin/heritages"]').first().click();
+  await openSiteMenu(page, "Quản trị nội dung");
   const createdRow = page.getByRole("row").filter({ hasText: initialName });
   await createdRow.getByRole("button", { name: `Sửa ${initialName}` }).click();
   const editDialog = page.getByRole("dialog");
@@ -164,7 +184,7 @@ test("admin CRUD immediately updates the public catalog and map", async ({
     .fill(updatedName);
   await expect(page.getByRole("heading", { name: updatedName })).toBeVisible();
 
-  await page.locator('a[href="/admin/heritages"]').first().click();
+  await openSiteMenu(page, "Quản trị nội dung");
   page.once("dialog", (dialog) => dialog.accept());
   await page
     .getByRole("row")
@@ -274,7 +294,7 @@ test("catalog tag search and the offline map keep selection and filters in sync"
     .click();
   await expect(page).toHaveURL(/selected=preview-heritage-van-mieu/);
 
-  await page.getByRole("textbox", { name: "Tìm trên bản đồ" }).fill("");
+  await page.getByLabel("Tìm trên bản đồ").fill("");
   await expect(page.locator(".map-result")).toHaveCount(publishedHeritageCount);
   await page
     .locator(".map-results")
@@ -306,7 +326,10 @@ test("catalog tag search and the offline map keep selection and filters in sync"
   await page
     .getByRole("button", { name: "Chọn Văn Miếu – Quốc Tử Giám trên sơ đồ" })
     .click();
-  await page.locator('.main-nav a[href="/heritages"]').click();
+  await page
+    .getByRole("navigation", { name: "Điều hướng trang web" })
+    .getByRole("link", { name: "Di sản" })
+    .click();
   await expect(page.locator(".map-canvas")).toHaveCount(0);
   await expect(page.locator(".heritage-grid")).toBeVisible();
   // Leaflet's CSS zoom completion uses a delayed timer. Keep observing after
@@ -331,18 +354,31 @@ test("@mobile navigation and catalog/map layouts fit a narrow viewport", async (
     ),
   ).toBe(true);
 
-  await page.getByRole("button", { name: "Mở điều hướng" }).click();
-  await page
-    .getByRole("navigation", { name: "Điều hướng chính" })
-    .getByRole("link", { name: "Bản đồ" })
-    .click();
+  await openSiteMenu(page, "Bản đồ");
   await expect(
-    page.getByRole("heading", { name: "Khám phá theo địa điểm" }),
+    page.getByRole("heading", { name: "Bản đồ di sản" }),
   ).toBeVisible();
+  await expect(page.locator(".site-header")).toBeVisible();
   await expect(page.locator(".map-canvas")).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.getByLabel("Lọc địa phương").selectOption("Hà Nội");
+  await page.getByLabel("Lọc loại hình").selectOption("temple");
+  await page.getByRole("button", { name: "Chỉ danh sách" }).click();
+  await expect(page.getByTestId("offline-map")).toBeHidden();
+  await page.locator(".map-result").filter({ hasText: "Văn Miếu" }).click();
+  await expect(page.getByTestId("offline-map")).toBeVisible();
+  await expect(page.getByLabel("Lọc địa phương")).toHaveValue("Hà Nội");
+  await expect(page.getByLabel("Lọc loại hình")).toHaveValue("temple");
+  await expect(
+    page.getByRole("button", {
+      name: "Chọn Văn Miếu – Quốc Tử Giám trên sơ đồ",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Xem hồ sơ", exact: true }).click();
+  await expect(page).toHaveURL(/\/di-san\/di-tich\/van-mieu-quoc-tu-giam$/);
+  await expect(page.locator(".site-header")).toBeVisible();
 });

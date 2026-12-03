@@ -245,15 +245,21 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
     }
 
     await page.locator('.main-nav a[href="/favorites"]').click();
+    await expect(page.locator(".site-header")).toBeVisible();
     const savedPromise = waitForApi(page, /\/runs$/);
-    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Tải lại kết quả hỏi đáp", exact: true })
+      .click();
     const saved = await (await savedPromise).json();
     expect(
       saved.items.some((item: RunView) => item.run_id === original.run_id),
     ).toBe(true);
-    await page
-      .locator(`.saved-list a[href="/chat/runs/${original.run_id}"]`)
-      .click();
+    await page.getByRole("link", { name: "Xem kết quả", exact: true }).click();
+    await expect(page).toHaveURL(`/hoi-dap?luot=${original.run_id}`);
+    await expect(page.locator(".site-header")).toBeVisible();
+    await expectCitation(page, ".site-qa-answer-card .markdown");
+
+    await navigateInApp(page, `/chat/runs/${original.run_id}`);
     await finishRun(page, original.run_id);
 
     const retryPromise = waitForApi(
@@ -293,17 +299,16 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
 
     await page.getByRole("button", { name: "Mở hồ sơ" }).click();
     await expect(
-      page.getByRole("heading", { name: "Không gian của bạn", exact: true }),
+      page.getByRole("heading", { name: "Hồ sơ của bạn", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByText("Phiên khách không có quyền biên tập", { exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".site-header")).toBeVisible();
+    await expect(page.getByText("Phiên khách", { exact: true })).toBeVisible();
     const revokePromise = waitForApi(page, "/sessions/me", "DELETE", 204);
     await page.getByRole("button", { name: "Thu hồi và đăng xuất" }).click();
     await revokePromise;
     guest.revoked = true;
     guest.token = "";
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/dang-nhap$/);
   } finally {
     await revokeSession(page, guest);
   }
@@ -436,6 +441,30 @@ test("@mobile public Q&A uploads a photo and reopens a cited answer from convers
       "DEMO",
     );
     expect(new URL(page.url()).searchParams.get("luot")).toBe(run.run_id);
+
+    const bookmark = waitForApi(page, `/runs/${run.run_id}/bookmark`, "PUT");
+    await page
+      .getByRole("button", { name: "Lưu kết quả", exact: true })
+      .click();
+    await bookmark;
+    await expect(
+      page.getByRole("button", { name: "Bỏ lưu", exact: true }),
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page.getByRole("link", { name: "Bộ sưu tập", exact: true }).click();
+    await expect(page.locator(".site-header")).toBeVisible();
+    await page.getByRole("link", { name: "Xem kết quả", exact: true }).click();
+    await expect(page).toHaveURL(`/hoi-dap?luot=${run.run_id}`);
+    await expectCitation(page, ".site-qa-answer-card .markdown");
+
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page.getByRole("link", { name: "Bộ sưu tập", exact: true }).click();
+    const removed = waitForApi(page, `/runs/${run.run_id}/bookmark`, "PUT");
+    await page.getByRole("button", { name: "Bỏ lưu", exact: true }).click();
+    await removed;
+    await expect(
+      page.getByText("Chưa có kết quả được lưu", { exact: true }),
+    ).toBeVisible();
   } finally {
     await revokeSession(page, guest);
   }

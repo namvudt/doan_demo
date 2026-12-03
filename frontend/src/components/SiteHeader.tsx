@@ -24,13 +24,7 @@ export function SiteWordmark() {
   );
 }
 
-export function SiteHeader({
-  onOpenSettings,
-  legacy = false,
-}: {
-  onOpenSettings: () => void;
-  legacy?: boolean;
-}) {
+export function SiteHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
   const app = useApp();
   const preview = usePreview();
   const navigate = useNavigate();
@@ -42,6 +36,8 @@ export function SiteHeader({
   const identity =
     app.mode === "preview" ? preview.currentUser : app.apiSession;
   const admin = app.mode === "preview" && preview.currentRole === "admin";
+  const legacyCatalog = /^\/heritages(?:\/|$)/.test(location.pathname);
+  const activeClass = (isActive: boolean) => (isActive ? "active" : undefined);
   const close = () => {
     setOpenAt("");
     toggle.current?.focus();
@@ -85,9 +81,12 @@ export function SiteHeader({
         <nav className="main-nav site-nav" aria-label="Điều hướng trang web">
           {navigation.map(([to, label]) => (
             <NavLink
-              to={legacy && label === "Di sản" ? "/heritages" : to}
+              to={to}
               key={to}
               end={to === "/"}
+              className={({ isActive }) =>
+                activeClass(isActive || (label === "Di sản" && legacyCatalog))
+              }
             >
               {label}
             </NavLink>
@@ -132,24 +131,6 @@ export function SiteHeader({
           </div>
         </div>
       </div>
-      {legacy && (
-        <div className="site-tools">
-          <nav className="main-nav site-tool-links" aria-label="Công cụ di sản">
-            <NavLink to="/map">Bản đồ</NavLink>
-            <NavLink to="/favorites">Mục đã lưu</NavLink>
-            {admin && (
-              <NavLink to="/admin/heritages">Quản trị nội dung</NavLink>
-            )}
-          </nav>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Mở trạng thái kết nối"
-          >
-            {app.mode === "preview" ? "Preview" : "Kết nối API"}
-          </button>
-        </div>
-      )}
       {open && (
         <div className="site-drawer-layer">
           <button
@@ -170,6 +151,11 @@ export function SiteHeader({
                   to={to}
                   key={to}
                   end={to === "/"}
+                  className={({ isActive }) =>
+                    activeClass(
+                      isActive || (label === "Di sản" && legacyCatalog),
+                    )
+                  }
                   onClick={() => setOpenAt("")}
                 >
                   {label}
@@ -178,7 +164,13 @@ export function SiteHeader({
               <NavLink to="/map" onClick={() => setOpenAt("")}>
                 Bản đồ
               </NavLink>
-              <NavLink to="/bo-suu-tap" onClick={() => setOpenAt("")}>
+              <NavLink
+                to="/bo-suu-tap"
+                className={({ isActive }) =>
+                  activeClass(isActive || location.pathname === "/favorites")
+                }
+                onClick={() => setOpenAt("")}
+              >
                 Bộ sưu tập
               </NavLink>
               {admin && (

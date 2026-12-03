@@ -55,7 +55,7 @@ test.beforeEach(async ({ page }) => {
 
 test("persisted API catalog, detail media and map share the same heritage identity", async ({
   page,
-}) => {
+}, testInfo) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   const catalogReads: string[] = [];
@@ -100,19 +100,17 @@ test("persisted API catalog, detail media and map share the same heritage identi
   }
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
-    path: "artifacts/screenshots/catalog-api/catalog-desktop.png",
+    path: testInfo.outputPath("catalog-desktop.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("textbox", { name: "Tìm di sản", exact: true })
-    .fill(selected!.name);
+  await page.getByLabel("Tìm di sản", { exact: true }).fill(selected!.name);
   await expect(page.locator(".heritage-card")).toHaveCount(1);
   await page
     .getByRole("heading", { name: selected!.name, exact: true })
     .click();
   await expect
     .poll(() => new URL(page.url()).pathname)
-    .toBe(`/heritages/${selected!.heritage_id}`);
+    .toBe(`/di-san/di-tich/${selected!.slug}`);
   await expect(
     page.getByRole("heading", { name: selected!.name, level: 1 }),
   ).toBeVisible();
@@ -152,7 +150,7 @@ test("persisted API catalog, detail media and map share the same heritage identi
   await expect(page.getByTestId("offline-map")).toBeVisible();
   await expect(page.locator(".preview-banner")).toHaveCount(0);
   await page.screenshot({
-    path: "artifacts/screenshots/catalog-api/map-selected-desktop.png",
+    path: testInfo.outputPath("map-selected-desktop.png"),
     fullPage: true,
   });
   expect(catalogReads.length).toBeGreaterThanOrEqual(3);
@@ -194,6 +192,7 @@ test("@mobile public catalog opens the same record by slug and ID and keeps Hà 
   await expect(detailHeading).toBeVisible();
   await page.goto(legacyDetail);
   await expect(detailHeading).toBeVisible();
+  await expect(page.locator(".site-header")).toBeVisible();
 
   await openMenu("Bản đồ");
   await expect(page).toHaveURL(/\/map$/);
@@ -206,12 +205,12 @@ test("@mobile public catalog opens the same record by slug and ID and keeps Hà 
       page.locator(`.atlas-point.cat-${category}`).first(),
     ).toBeVisible();
   }
-  await page.getByRole("button", { name: "Mở danh sách" }).click();
+  await page.getByRole("button", { name: "Chỉ danh sách" }).click();
   await expect(page.getByLabel("Lọc địa phương")).toHaveValue("Hà Nội");
   await expect(page.locator(".map-result")).toHaveCount(hanoi.length);
   await page.locator(".map-result").filter({ hasText: selected.name }).click();
   await expect(page.locator(".map-preview-card h2")).toHaveText(selected.name);
-  await page.getByRole("button", { name: "Mở danh sách" }).click();
+  await page.getByRole("button", { name: "Chỉ danh sách" }).click();
   await expect(page.getByLabel("Lọc địa phương")).toHaveValue("Hà Nội");
   await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
   await expect(page.getByLabel("Lọc địa phương")).toHaveValue("");
@@ -243,7 +242,7 @@ test("API catalog filtering and reload use persisted records without Preview sto
   await expect(page.locator(".preview-banner")).toHaveCount(0);
 
   await page
-    .getByRole("textbox", { name: "Tìm di sản", exact: true })
+    .getByLabel("Tìm di sản", { exact: true })
     .fill("không có di tích thử nghiệm xyz");
   await expect(page.locator(".heritage-card")).toHaveCount(0);
   await expect(
@@ -277,7 +276,7 @@ test("API pages report missing capabilities and connection errors", async ({
   await page.goto("/dang-ky");
   await expect(page.getByText("Đăng ký chưa được API hỗ trợ")).toBeVisible();
   await page.goto("/bo-suu-tap");
-  await expect(page.getByText("Backend chưa hỗ trợ lưu di tích")).toBeVisible();
+  await expect(page.getByText("API chưa hỗ trợ lưu di sản")).toBeVisible();
   await page.goto("/map");
   await expect(
     page.getByText("API chưa cung cấp catalog có tọa độ"),
@@ -291,6 +290,54 @@ test("API pages report missing capabilities and connection errors", async ({
     page.getByText("Không kiểm tra được kết nối catalog"),
   ).toBeVisible();
   await expect(page.locator(".heritage-card")).toHaveCount(0);
+
+  await page.goto("/map");
+  await expect(
+    page.getByText("Không kiểm tra được kết nối bản đồ"),
+  ).toBeVisible();
+  await expect(page.locator(".site-header")).toBeVisible();
+  await page.unroute(capabilitiesPath);
+  await page.route("**/api/v1/heritages?*", (route) => route.abort("failed"), {
+    times: 1,
+  });
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(
+    page.getByText("Không tải được danh mục địa điểm"),
+  ).toBeVisible();
+  await expect(page.getByTestId("offline-map")).toHaveCount(0);
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByTestId("offline-map")).toBeVisible();
+});
+
+test("a place without a slug opens the same red detail page by its catalog ID", async ({
+  page,
+}) => {
+  const { items } = await deployedCatalog(page);
+  const selected = items.find((item) => item.slug === "van-mieu-quoc-tu-giam")!;
+  const detail = `/heritages/${selected.heritage_id}`;
+  await page.route("**/api/v1/heritages?*", async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const record = catalog.items.find(
+      (item: { heritage_id: string }) =>
+        item.heritage_id === selected.heritage_id,
+    );
+    delete record.slug;
+    await route.fulfill({ response, json: catalog });
+  });
+
+  await page.goto(
+    `/map?${new URLSearchParams({ selected: selected.heritage_id })}`,
+  );
+  const detailLink = page
+    .locator(".map-preview-card")
+    .getByRole("link", { name: "Xem hồ sơ" });
+  await expect(detailLink).toHaveAttribute("href", detail);
+  await detailLink.click();
+  await expect(
+    page.getByRole("heading", { name: selected.name, level: 1 }),
+  ).toBeVisible();
+  await expect(page.locator(".site-header")).toBeVisible();
 });
 
 test("a catalog photo enters the guest composer without submitting an AI run", async ({
@@ -326,7 +373,7 @@ test("a catalog photo enters the guest composer without submitting an AI run", a
       .toBe(selected!.heritage_id);
     await page
       .locator("main")
-      .getByRole("link", { name: "Truy cập phiên khách", exact: true })
+      .getByRole("link", { name: "Tiếp tục với tư cách khách", exact: true })
       .click();
     const sessionResponse = page.waitForResponse(
       (response) =>
@@ -351,10 +398,7 @@ test("a catalog photo enters the guest composer without submitting an AI run", a
     await expect(
       page.getByText("Đã chọn ảnh từ hồ sơ di sản", { exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".ai-attachment-select")).toContainText(
-      selected!.name,
-    );
-    const attachment = page.locator(".ai-attachment-preview img");
+    const attachment = page.locator(".site-qa-photo img");
     await expect(attachment).toBeVisible();
     await expect
       .poll(() =>
@@ -364,7 +408,7 @@ test("a catalog photo enters the guest composer without submitting an AI run", a
     await page
       .getByRole("button", { name: "Bỏ ảnh đã chọn", exact: true })
       .click();
-    await expect(page.locator(".ai-attachment-preview")).toHaveCount(0);
+    await expect(page.locator(".site-qa-photo img")).toHaveCount(0);
     expect(runsCreated).toEqual([]);
     const runs = await page.request.get("/api/v1/runs", {
       headers: { Authorization: `Bearer ${token}` },

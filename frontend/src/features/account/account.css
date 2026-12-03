@@ -1,0 +1,235 @@
+.site-profile .account-heading,
+.site-saved .account-heading {
+  margin-bottom: clamp(22px, 3vw, 38px);
+}
+.account-heading p {
+  margin: 0;
+}
+.site-profile .profile-columns {
+  display: grid;
+  grid-template-columns: minmax(235px, 0.48fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 2.5vw, 28px);
+}
+.site-profile .profile-settings {
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+}
+.site-profile .profile-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(18px, 2.65vw, 32px);
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.site-profile .profile-card h2 {
+  margin: 0;
+  font:
+    750 clamp(1.25rem, 2vw, 1.65rem)/1.25 "Inter",
+    "Segoe UI",
+    sans-serif;
+  color: var(--site-red);
+}
+.site-profile .profile-identity {
+  gap: 10px;
+  border-top: 4px solid var(--site-red);
+}
+.site-profile .profile-identity p {
+  margin: 0;
+}
+.site-profile .profile-monogram {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  aspect-ratio: 1;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--site-rose);
+  color: var(--site-red);
+  font:
+    750 1.55rem "Inter",
+    "Segoe UI",
+    sans-serif;
+}
+.site-profile .profile-card dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.site-profile .profile-identity dl {
+  margin-top: 10px;
+}
+.site-profile .profile-card dl div {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.site-profile .profile-card dt {
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.site-profile .profile-card dd {
+  margin: 2px 0 0;
+}
+.site-profile .profile-card dd.mono {
+  font-size: 0.875rem;
+}
+.site-profile .profile-role {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--site-surface);
+  color: var(--site-red);
+  font-weight: 700;
+}
+.site-profile .profile-session {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+.site-profile .profile-session-note {
+  margin: 0;
+  font-size: 1rem;
+}
+.site-profile .profile-card .field-label {
+  color: var(--site-red);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.site-profile .profile-card :is(input, select) {
+  min-height: 46px;
+  border-radius: 10px;
+  font-size: 1rem;
+}
+.site-profile .profile-card input[readonly] {
+  background: var(--site-surface);
+  color: var(--muted);
+}
+.site-profile .profile-card .button {
+  justify-self: start;
+  min-height: 44px;
+  border-radius: 999px;
+}
+.site-profile .profile-card .button.danger {
+  color: var(--site-red);
+  background: var(--site-surface);
+  border-color: var(--line-strong);
+}
+.site-profile .profile-card .button.danger:hover:not(:disabled) {
+  background: var(--site-rose);
+  border-color: var(--site-red);
+}
+.site-profile .profile-card .button-row {
+  gap: 10px;
+}
+.site-saved .collection-sections {
+  display: grid;
+  align-items: start;
+  gap: clamp(26px, 4vw, 52px);
+}
+.site-saved .collection-sections > section {
+  min-width: 0;
+}
+.site-saved .collection-heading {
+  margin: 0 0 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.site-saved .collection-heading h2 {
+  margin: 0;
+  color: var(--site-red);
+  font:
+    750 clamp(1.25rem, 2.45vw, 1.9rem)/1.25 "Inter",
+    "Segoe UI",
+    sans-serif;
+}
+.site-saved .collection-heading .button {
+  min-height: 42px;
+  border-radius: 999px;
+}
+.site-saved .collection-answer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.site-saved .collection-answer-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #e9cac5;
+  border-radius: 17px;
+  box-shadow: 0 3px #ead1cb;
+  background: #fffdfc;
+}
+.site-saved .collection-answer-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.site-saved .collection-answer-top time {
+  display: block;
+  font-size: 0.875rem;
+}
+.site-saved .collection-answer-icon {
+  flex: 0 0 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--site-surface);
+  color: var(--site-red);
+}
+.site-saved .collection-answer-card h3 {
+  margin: 0;
+  font:
+    700 1.15rem/1.35 "Inter",
+    "Segoe UI",
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.site-saved .collection-answer-card h3 a:hover {
+  color: var(--site-red);
+  text-decoration: underline;
+}
+.site-saved .collection-answer-card .button-row {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.site-saved .collection-answer-card .button {
+  min-height: 44px;
+}
+
+@media (min-width: 1100px) {
+  .site-saved .collection-sections {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+  .site-saved .heritage-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .site-saved .collection-answer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 920px) {
+  .site-saved .collection-answer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .site-profile .profile-columns,
+  .site-saved .collection-answer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 470px) {
+  .site-profile .profile-session {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

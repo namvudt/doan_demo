@@ -35,7 +35,7 @@ async function navigate(page: Page, path: string) {
   }, path);
 }
 
-async function screenshot(page: Page, filename: string) {
+async function screenshot(page: Page, path: string) {
   for (
     let index = 0;
     index < 10 &&
@@ -52,11 +52,7 @@ async function screenshot(page: Page, filename: string) {
   await page.locator("h1").first().click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  await mkdir("artifacts/screenshots/product-api", { recursive: true });
-  await page.screenshot({
-    path: `artifacts/screenshots/product-api/${filename}`,
-    fullPage: true,
-  });
+  await page.screenshot({ path, fullPage: true });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -92,8 +88,8 @@ test.beforeEach(async ({ page }) => {
 
 test("account refresh/logout/login preserves favorites and conversations without automatic AI calls", async ({
   page,
-}) => {
-  test.setTimeout(60_000);
+}, testInfo) => {
+  test.setTimeout(90_000);
   const capabilities = await (
     await page.request.get("/api/v1/capabilities")
   ).json();
@@ -157,6 +153,15 @@ test("account refresh/logout/login preserves favorites and conversations without
     expect(issued.account.role).toBe("user");
     await expect(page).toHaveURL(/\/profile$/);
     await expect(page.locator("main")).toContainText(email);
+    await expect(page.locator(".site-header")).toBeVisible();
+    const displayName = "Minh Anh kiểm thử";
+    const updated = responseFor(page, "/api/v1/users/me", "PATCH");
+    await page.getByLabel("Tên hiển thị", { exact: true }).fill(displayName);
+    await page.getByRole("button", { name: "Lưu thông tin tài khoản" }).click();
+    expect((await (await updated).json()).display_name).toBe(displayName);
+    await expect(
+      page.getByRole("heading", { name: displayName }),
+    ).toBeVisible();
     const previousToken = token;
     const refreshed = page.waitForResponse(
       (response) =>
@@ -228,7 +233,7 @@ test("account refresh/logout/login preserves favorites and conversations without
       .getByRole("button", { name: "Thu hồi và đăng xuất", exact: true })
       .click();
     await signedOut;
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/dang-nhap$/);
     expect(
       (
         await page.request.get("/api/v1/users/me", {
@@ -254,6 +259,14 @@ test("account refresh/logout/login preserves favorites and conversations without
     token = ((await (await second).json()) as { access_token: string })
       .access_token;
     await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator("main h1")).toHaveText("Âm Sắc Việt");
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page
+      .getByRole("link", { name: "Hồ sơ của bạn", exact: true })
+      .click();
+    await expect(page.getByLabel("Tên hiển thị", { exact: true })).toHaveValue(
+      displayName,
+    );
     await navigate("/chat");
     await page
       .getByText("Hội thoại và ngữ cảnh (tùy chọn)", { exact: true })
@@ -269,7 +282,12 @@ test("account refresh/logout/login preserves favorites and conversations without
     );
     await navigate("/bo-suu-tap");
     await expect(page.locator("main")).toContainText(name);
-    await screenshot(page, "account-favorites.png");
+    await screenshot(page, testInfo.outputPath("account-favorites.png"));
+    const savedCard = page.locator(".heritage-card").filter({ hasText: name });
+    await savedCard
+      .getByRole("button", { name: "Bỏ lưu", exact: true })
+      .click();
+    await expect(savedCard).toHaveCount(0);
     expect(
       await page.evaluate(() =>
         Object.keys(localStorage).some((key) =>
@@ -288,7 +306,7 @@ test("account refresh/logout/login preserves favorites and conversations without
 
 test("guest explicit conversation run creates history and forgetting memory preserves that history", async ({
   page,
-}) => {
+}, testInfo) => {
   let token = "";
   const question =
     "Mô tả các chi tiết kiến trúc nhìn thấy trong ảnh để kiểm thử hội thoại.";
@@ -396,7 +414,7 @@ test("guest explicit conversation run creates history and forgetting memory pres
     ).json()) as { total: number };
     expect(history.total).toBe(2);
     expect(modelRequests.get(page)).toEqual(["/api/v1/runs"]);
-    await screenshot(page, "conversation-history.png");
+    await screenshot(page, testInfo.outputPath("conversation-history.png"));
   } finally {
     allowModel.set(page, false);
     if (token)

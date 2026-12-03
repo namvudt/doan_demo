@@ -61,6 +61,7 @@ type AppContextValue = {
   savedRunsLoading: boolean;
   savedRunsError: string;
   refreshSavedRuns(): Promise<void>;
+  setRunBookmark(id: string, saved: boolean): Promise<void>;
   notify(text: string, kind?: "success" | "error"): void;
 };
 
@@ -124,6 +125,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [savedRuns, setSavedRuns] = useState<RunView[]>([]);
   const [savedRunsLoading, setSavedRunsLoading] = useState(false);
   const [savedRunsError, setSavedRunsError] = useState("");
+  const savedRunsRequest = useRef(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextToast = useRef(1);
 
@@ -168,25 +170,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [api, mode]);
 
   const refreshSavedRuns = useCallback(async () => {
+    const request = ++savedRunsRequest.current;
     if (mode !== "api" || !apiSession) {
       setSavedRuns([]);
+      setSavedRunsLoading(false);
+      setSavedRunsError("");
       return;
     }
     setSavedRunsLoading(true);
     setSavedRunsError("");
     const epoch = identityEpoch.current;
+    const isCurrent = () =>
+      epoch === identityEpoch.current && request === savedRunsRequest.current;
     try {
       const page = await api.runs({ saved_only: true, limit: 100 });
-      if (epoch === identityEpoch.current) setSavedRuns(page.items);
+      if (isCurrent()) setSavedRuns(page.items);
     } catch (reason) {
-      if (epoch === identityEpoch.current) {
+      if (isCurrent()) {
         setSavedRuns([]);
         setSavedRunsError(messageOf(reason, "Không tải được run đã đánh dấu."));
       }
     } finally {
-      if (epoch === identityEpoch.current) setSavedRunsLoading(false);
+      if (isCurrent()) setSavedRunsLoading(false);
     }
   }, [api, apiSession, mode]);
+  const setRunBookmark = useCallback(
+    async (id: string, saved: boolean) => {
+      const epoch = identityEpoch.current;
+      await api.bookmarkRun(id, saved);
+      if (epoch === identityEpoch.current) await refreshSavedRuns();
+    },
+    [api, refreshSavedRuns],
+  );
 
   const accountId = account?.account_id;
   const favoritesSupported =
@@ -434,6 +449,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     savedRunsLoading,
     savedRunsError,
     refreshSavedRuns,
+    setRunBookmark,
     notify,
   };
   return (

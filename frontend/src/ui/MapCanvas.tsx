@@ -5,6 +5,7 @@ import {
   Compass,
   LocateFixed,
   Map,
+  MapPin,
   Maximize2,
   Minus,
   Plus,
@@ -20,6 +21,7 @@ import "./map-experience.css";
 export type MapItem = {
   id: string;
   name: string;
+  subtitle?: string;
   category?: string;
   latitude?: number | null;
   longitude?: number | null;
@@ -51,6 +53,19 @@ function heritageIcon(category?: string) {
     iconSize: [38, 44],
     iconAnchor: [19, 44],
   });
+}
+
+function markerPopup(item: MapItem) {
+  const content = document.createElement("div");
+  const name = document.createElement("strong");
+  name.textContent = item.name;
+  content.append(name);
+  if (item.subtitle) {
+    const subtitle = document.createElement("span");
+    subtitle.textContent = item.subtitle;
+    content.append(subtitle);
+  }
+  return content;
 }
 
 type Props = {
@@ -105,6 +120,7 @@ export function MapCanvas({
   modeRef.current = mode;
   const [attempt, setAttempt] = useState(0);
   const [hasOnlineTiles, setHasOnlineTiles] = useState(false);
+  const [tileFailed, setTileFailed] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
   const validItems = useMemo(() => items.filter(isValidMapPoint), [items]);
@@ -279,9 +295,11 @@ export function MapCanvas({
         fallbackFrame = 0;
         if (disposed || loaded) return;
         instance.stop();
+        setTileFailed(true);
         setMode("schematic");
-        tiles.off();
+        // Leaflet uses the layer's remove event to detach its map listeners.
         tiles.remove();
+        tiles.off();
         failureRef.current?.();
         if (timer) clearTimeout(timer);
       });
@@ -309,8 +327,8 @@ export function MapCanvas({
       disposed = true;
       if (timer) clearTimeout(timer);
       cancelAnimationFrame(fallbackFrame);
-      tiles.off();
       tiles.remove();
+      tiles.off();
     };
   }, [attempt]);
 
@@ -336,10 +354,12 @@ export function MapCanvas({
           alt: item.name,
           zIndexOffset: selected ? 1000 : 0,
         }).addTo(markers);
-        const tooltip = document.createElement("span");
-        tooltip.textContent = item.name;
-        marker.bindTooltip(tooltip, { direction: "top", offset: [0, -40] });
         marker.on("click", () => selectRef.current(item.id));
+        marker.bindPopup(markerPopup(item), {
+          className: "heritage-map-popup",
+          offset: L.point(0, -36),
+          autoPan: false,
+        });
         entry = { marker, item, selected };
         entries.set(item.id, entry);
       } else {
@@ -350,10 +370,11 @@ export function MapCanvas({
           entry.item.longitude !== item.longitude
         )
           entry.marker.setLatLng([item.latitude, item.longitude]);
-        if (entry.item.name !== item.name) {
-          const tooltip = document.createElement("span");
-          tooltip.textContent = item.name;
-          entry.marker.setTooltipContent(tooltip);
+        if (
+          entry.item.name !== item.name ||
+          entry.item.subtitle !== item.subtitle
+        ) {
+          entry.marker.setPopupContent(markerPopup(item));
           entry.marker.options.title = item.name;
           entry.marker.options.alt = item.name;
         }
@@ -362,6 +383,7 @@ export function MapCanvas({
         entry.item = item;
         entry.selected = selected;
       }
+      if (!selected && entry.marker.isPopupOpen()) entry.marker.closePopup();
       const node = entry.marker.getElement();
       if (node) {
         node.classList.toggle("selected", selected);
@@ -467,11 +489,10 @@ export function MapCanvas({
         >
           <div className="atlas-heading">
             <div>
-              <span className="atlas-status">
-                <WifiOff size={13} /> Sơ đồ ngoại tuyến
+              <span className="atlas-status" role="status">
+                <WifiOff size={15} />
+                {tileFailed ? "Không tải được nền bản đồ" : "Sơ đồ ngoại tuyến"}
               </span>
-              <h2>Khám phá không gián đoạn</h2>
-              <p>Chọn một điểm đến để tiếp tục hành trình của bạn.</p>
               {provider.message && (
                 <span className="map-provider-message" role="status">
                   {provider.message}
@@ -488,6 +509,7 @@ export function MapCanvas({
                     setMode("online");
                     return;
                   }
+                  setTileFailed(false);
                   setMode("loading");
                   setAttempt((value) => value + 1);
                 }}
@@ -514,8 +536,8 @@ export function MapCanvas({
                   <circle cx="1" cy="1" r="1" fill="currentColor" />
                 </pattern>
                 <radialGradient id="atlas-glow">
-                  <stop stopColor="#44634d" stopOpacity=".55" />
-                  <stop offset="1" stopColor="#10251e" stopOpacity="0" />
+                  <stop stopColor="#fffdf8" stopOpacity=".85" />
+                  <stop offset="1" stopColor="#fde5dd" stopOpacity="0" />
                 </radialGradient>
               </defs>
               <rect width="900" height="500" fill="url(#atlas-glow)" />
@@ -545,7 +567,7 @@ export function MapCanvas({
             <span className="atlas-north">
               <Compass size={16} /> BẮC
             </span>
-            {schematic.map((point, index) => (
+            {schematic.map((point) => (
               <button
                 type="button"
                 key={point.id}
@@ -556,14 +578,16 @@ export function MapCanvas({
                 title={`${point.name} · ${point.latitude.toFixed(4)}, ${point.longitude.toFixed(4)}`}
                 onClick={() => onSelect(point.id)}
               >
-                <span>{index + 1}</span>
+                <span>
+                  <MapPin size={16} aria-hidden="true" />
+                </span>
                 <strong>{point.name}</strong>
               </button>
             ))}
           </div>
           <p className="atlas-caption">
-            <Sparkles size={13} /> Sơ đồ theo tọa độ minh họa; các điểm gần nhau
-            được giãn để dễ chọn. Không dùng để dẫn đường.
+            <Sparkles size={15} /> Các điểm gần nhau được giãn để dễ chọn trên
+            sơ đồ.
           </p>
         </section>
       ) : (

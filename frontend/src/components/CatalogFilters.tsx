@@ -12,11 +12,13 @@ type Filter = {
 export function CatalogFilters({
   query,
   placeholder,
+  searchLabel = placeholder,
   filters,
   onChange,
 }: {
   query: string;
   placeholder: string;
+  searchLabel?: string;
   filters: Filter[];
   onChange: (name: string, value: string) => void;
 }) {
@@ -36,7 +38,7 @@ export function CatalogFilters({
             type="search"
             value={query}
             onChange={(event) => onChange("q", event.target.value)}
-            aria-label={placeholder}
+            aria-label={searchLabel}
             placeholder={placeholder}
             maxLength={200}
           />

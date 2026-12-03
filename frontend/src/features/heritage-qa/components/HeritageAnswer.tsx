@@ -19,6 +19,7 @@ import { executionLabels } from "../runLabels";
 import type { ApiRunState, PreviewRun } from "../types/heritageQA.types";
 import { ClarificationForm } from "./ClarificationForm";
 import { LiveModelConsent } from "./LiveModelConsent";
+import { RunBookmarkButton } from "./RunBookmarkButton";
 import { SourceReferences } from "./SourceReferences";
 
 function HeritageAnswer({
@@ -380,6 +381,13 @@ export function ApiHeritageAnswer({
             {executionLabels[activeRun.execution_status]}
             {activeRun.model_mode === "demo" ? " · Demo API" : ""}
           </small>
+        </div>
+        <div className="site-qa-bookmark">
+          <RunBookmarkButton
+            runId={runId}
+            saved={activeRun.bookmarked}
+            onChange={refresh}
+          />
         </div>
         {state.error && (
           <p className="site-qa-error" role="alert">

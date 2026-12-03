@@ -13,7 +13,7 @@ export function RequireIdentity() {
     <Outlet />
   ) : (
     <Navigate
-      to="/login"
+      to="/dang-nhap"
       replace
       state={{ from: `${location.pathname}${location.search}` }}
     />

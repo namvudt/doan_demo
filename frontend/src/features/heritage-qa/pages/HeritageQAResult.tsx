@@ -284,7 +284,7 @@ function ApiRunDetail({ runId }: { runId: string }) {
           <Button
             tone="secondary"
             onClick={() =>
-              act("bookmark", () => app.api.bookmarkRun(runId, !run.bookmarked))
+              act("bookmark", () => app.setRunBookmark(runId, !run.bookmarked))
             }
           >
             <BookHeart size={16} /> {run.bookmarked ? "Bỏ lưu run" : "Lưu run"}

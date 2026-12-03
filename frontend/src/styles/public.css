@@ -894,6 +894,9 @@
   max-width: 35ch;
   margin-bottom: 0;
 }
+.site-heritage-search .library-heading .button {
+  margin-top: 14px;
+}
 .site-heritage-search .catalog-cover img {
   height: clamp(160px, 22vw, 314px);
   border-radius: 0;

@@ -193,7 +193,10 @@ export const heritageViewSchema = z
   .object({
     heritage_id: z.string().min(1),
     name: z.string().min(1),
-    slug: z.string(),
+    slug: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? ""),
     province: z.string(),
     address: z.string(),
     category: z.string(),

@@ -36,23 +36,17 @@ import {
   normalizeSearch,
   regionLabels,
 } from "./heritageRegions";
-
-const categoryLabels: Record<string, string> = {
-  monument: "Di tích lịch sử",
-  temple: "Tín ngưỡng · tôn giáo",
-  museum: "Bảo tàng",
-  archaeology: "Khảo cổ",
-};
+import {
+  categoryLabels,
+  heritageCatalogPath,
+  heritageDetailPath,
+} from "./heritageCatalog";
 
 function FavoriteButton({
   id,
-  text = false,
-  publicSite = false,
   collection = false,
 }: {
   id: string;
-  text?: boolean;
-  publicSite?: boolean;
   collection?: boolean;
 }) {
   const app = useApp();
@@ -70,12 +64,10 @@ function FavoriteButton({
     ? "Bỏ lưu"
     : saved
       ? "Đã yêu thích"
-      : publicSite
-        ? "Lưu yêu thích"
-        : "Yêu thích";
+      : "Lưu yêu thích";
   const toggle = async () => {
     if (isPreview ? !preview.isAuthenticated : !app.account) {
-      navigate(publicSite ? "/dang-nhap" : "/login", {
+      navigate("/dang-nhap", {
         state: { from: location.pathname + location.search },
       });
       return;
@@ -99,14 +91,13 @@ function FavoriteButton({
   return (
     <button
       type="button"
-      className={text ? "button ghost" : saved ? "favorite active" : "favorite"}
+      className="button ghost"
       disabled={busy || app.heritageFavoritesLoading}
-      aria-label={text ? undefined : saved ? "Bỏ yêu thích" : "Thêm yêu thích"}
       aria-pressed={collection ? undefined : saved}
       onClick={() => void toggle()}
     >
       <Heart size={17} fill={saved ? "currentColor" : "none"} />
-      {text ? label : null}
+      {label}
     </button>
   );
 }
@@ -132,57 +123,35 @@ function HeritageImage({
 
 export function HeritageCard({
   item,
-  publicSite = false,
   collection = false,
 }: {
   item: HeritageDisplay;
-  publicSite?: boolean;
   collection?: boolean;
 }) {
-  const link = publicSite
-    ? `/di-san/di-tich/${encodeURIComponent(item.slug)}`
-    : `/heritages/${item.id}`;
+  const link = heritageDetailPath(item);
   const region = heritageRegion(item.province);
   return (
     <article className="heritage-card">
       <Link to={link} className="heritage-card-image">
         <HeritageImage item={item} />
-        {!publicSite && item.illustrative && (
-          <Badge tone="gold">Minh họa</Badge>
-        )}
       </Link>
       <div className="heritage-card-body">
         <div className="card-meta">
           <span>{categoryLabels[item.category] || item.category}</span>
-          {!publicSite && (
-            <>
-              <span>·</span>
-              <span>{item.province}</span>
-            </>
-          )}
         </div>
         <Link to={link}>
           <h2>{item.name}</h2>
         </Link>
-        {publicSite ? (
-          <p className="site-card-location">
-            <MapPin size={15} />
-            {item.province}
-            {region && ` · ${regionLabels[region]}`}
-          </p>
-        ) : (
-          <p>{item.introduction}</p>
-        )}
+        <p className="site-card-location">
+          <MapPin size={15} />
+          {item.province}
+          {region && ` · ${regionLabels[region]}`}
+        </p>
         <div className="card-actions">
           <Link to={link}>
-            {publicSite ? "Xem chi tiết" : "Xem hồ sơ"} <ArrowRight size={14} />
+            Xem chi tiết <ArrowRight size={14} />
           </Link>
-          <FavoriteButton
-            id={item.id}
-            text={publicSite}
-            publicSite={publicSite}
-            collection={collection}
-          />
+          <FavoriteButton id={item.id} collection={collection} />
         </div>
       </div>
     </article>
@@ -192,7 +161,7 @@ export function HeritageCard({
 export function HeritagesPage() {
   const app = useApp();
   const preview = usePreview();
-  const publicSite = useLocation().pathname.startsWith("/di-san");
+  const legacyList = useLocation().pathname.startsWith("/heritages");
   const catalog = useHeritageCatalog();
   const records = useMemo<HeritageDisplay[]>(
     () =>
@@ -227,16 +196,14 @@ export function HeritagesPage() {
   }, [records, query, province, category, region]);
 
   const update = (name: string, value: string) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     if (value) next.set(name, value);
     else next.delete(name);
     setParams(next, { replace: true });
   };
 
   return (
-    <div
-      className={`page-shell public-catalog${publicSite ? " site-heritage-search" : ""}`}
-    >
+    <div className="page-shell public-catalog site-heritage-search">
       <Breadcrumb to="/" label="Trang chủ" current="Tìm kiếm di tích" />
       <header className="page-heading library-heading">
         <div>
@@ -246,7 +213,7 @@ export function HeritagesPage() {
             Tra cứu các di tích lịch sử, văn hóa và kiến trúc trên khắp Việt
             Nam.
           </p>
-          {!publicSite && (
+          {legacyList && (
             <Link
               to={{
                 pathname: "/map",
@@ -284,6 +251,16 @@ export function HeritagesPage() {
                   ? "Backend chưa cung cấp catalog di sản"
                   : "Đang kiểm tra catalog di sản…"
             }
+            action={
+              app.capabilitiesError && (
+                <Button
+                  tone="secondary"
+                  onClick={() => void app.refreshCapabilities()}
+                >
+                  Thử lại
+                </Button>
+              )
+            }
           >
             {app.capabilitiesError ||
               "Bạn có thể dùng sample ảnh từ backend để bắt đầu hỏi đáp với AI."}
@@ -315,7 +292,7 @@ export function HeritagesPage() {
                     <small>ID: {sample.sample_id}</small>
                   </div>
                   <Link
-                    to={`/chat?sample=${encodeURIComponent(sample.sample_id)}`}
+                    to={`/hoi-dap?sample=${encodeURIComponent(sample.sample_id)}`}
                     className="button secondary compact"
                   >
                     Dùng sample
@@ -334,7 +311,7 @@ export function HeritagesPage() {
         </section>
       ) : (
         <>
-          {app.mode === "api" && !publicSite && (
+          {app.mode === "api" && legacyList && (
             <div className="section-head">
               <Badge tone="green">Dữ liệu backend</Badge>
               <Button
@@ -347,13 +324,16 @@ export function HeritagesPage() {
             </div>
           )}
           {catalog.error && (
-            <StatusCard kind="error" title="Không tải được catalog di sản">
-              {catalog.error}{" "}
-              {publicSite && (
+            <StatusCard
+              kind="error"
+              title="Không tải được catalog di sản"
+              action={
                 <Button tone="secondary" onClick={catalog.refresh}>
                   Thử lại
                 </Button>
-              )}
+              }
+            >
+              {catalog.error}
             </StatusCard>
           )}
           {app.mode === "api" && catalog.hasMore && (
@@ -371,84 +351,45 @@ export function HeritagesPage() {
               </Button>
             </StatusCard>
           )}
-          {publicSite ? (
-            <CatalogFilters
-              query={query}
-              placeholder="Tên di tích hoặc địa danh"
-              onChange={update}
-              filters={[
-                {
-                  name: "region",
-                  label: "Khu vực",
-                  all: "Tất cả khu vực",
-                  options: Object.entries(regionLabels),
-                  value: region,
-                },
-                {
-                  name: "category",
-                  label: "Loại di tích",
-                  all: "Tất cả loại di tích",
-                  options: Object.entries(categoryLabels),
-                  value: category,
-                },
-              ]}
-            />
-          ) : (
-            <form
-              className="filter-bar"
-              aria-label="Bộ lọc di sản"
-              onSubmit={(event) => {
-                event.preventDefault();
-                update("q", query.trim());
-              }}
-            >
-              <label className="search-field">
-                <Search size={18} />
-                <span className="sr-only">Tìm di sản</span>
-                <input
-                  value={query}
-                  onChange={(e) => update("q", e.target.value)}
-                  placeholder="Tìm theo tên, địa phương, từ khóa…"
-                />
-              </label>
-              <Button type="submit">Tìm kiếm</Button>
-              <label>
-                <span className="sr-only">Địa phương</span>
-                <select
-                  value={province}
-                  onChange={(e) => update("province", e.target.value)}
-                >
-                  <option value="">Tất cả địa phương</option>
-                  {provinces.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="sr-only">Loại hình</span>
-                <select
-                  value={category}
-                  onChange={(e) => update("category", e.target.value)}
-                >
-                  <option value="">Tất cả loại hình</option>
-                  {Object.entries(categoryLabels).map(([value, label]) => (
-                    <option value={value} key={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </form>
-          )}
+          <CatalogFilters
+            query={query}
+            placeholder={
+              legacyList
+                ? "Tìm theo tên, địa phương, từ khóa…"
+                : "Tên di tích hoặc địa danh"
+            }
+            searchLabel={legacyList ? "Tìm di sản" : undefined}
+            onChange={update}
+            filters={[
+              legacyList
+                ? {
+                    name: "province",
+                    label: "Địa phương",
+                    all: "Tất cả địa phương",
+                    options: provinces.map((item) => [item, item]),
+                    value: province,
+                  }
+                : {
+                    name: "region",
+                    label: "Khu vực",
+                    all: "Tất cả khu vực",
+                    options: Object.entries(regionLabels),
+                    value: region,
+                  },
+              {
+                name: "category",
+                label: legacyList ? "Loại hình" : "Loại di tích",
+                all: "Tất cả loại di tích",
+                options: Object.entries(categoryLabels),
+                value: category,
+              },
+            ]}
+          />
           <div className="catalog-results-heading">
             <h2>Kết quả tìm kiếm</h2>
             <span className="result-count">
-              {filtered.length} {publicSite ? "di tích" : "hồ sơ"}
-              {app.mode === "preview"
-                ? " minh họa"
-                : publicSite
-                  ? ""
-                  : " từ backend"}
+              {filtered.length} di tích
+              {app.mode === "preview" && " minh họa"}
             </span>
           </div>
           {catalog.loading && !records.length ? (
@@ -456,11 +397,7 @@ export function HeritagesPage() {
           ) : filtered.length ? (
             <section className="heritage-grid">
               {filtered.map((item) => (
-                <HeritageCard
-                  item={item}
-                  publicSite={publicSite}
-                  key={item.id}
-                />
+                <HeritageCard item={item} key={item.id} />
               ))}
             </section>
           ) : !catalog.error ? (
@@ -481,13 +418,8 @@ export function HeritageDetailPage() {
   const app = useApp();
   const preview = usePreview();
   const { heritageId, slug } = useParams();
-  const publicSite = Boolean(slug);
-  const catalogPath = publicSite ? "/di-san/di-tich" : "/heritages";
   const navigate = useNavigate();
-  const catalog = useHeritageRecord(
-    slug || heritageId,
-    publicSite ? "slug" : "id",
-  );
+  const catalog = useHeritageRecord(slug || heritageId, slug ? "slug" : "id");
   if (app.mode === "api" && !catalog.supported) {
     return (
       <div className="page-shell narrow-page">
@@ -506,8 +438,19 @@ export function HeritageDetailPage() {
                 ? "Backend chưa cung cấp catalog di sản"
                 : "Đang kiểm tra catalog di sản…"
           }
+          action={
+            app.capabilitiesError && (
+              <Button
+                tone="secondary"
+                onClick={() => void app.refreshCapabilities()}
+              >
+                Thử lại
+              </Button>
+            )
+          }
         >
-          {app.capabilitiesError} <Link to={catalogPath}>Về thư viện</Link>.
+          {app.capabilitiesError}{" "}
+          <Link to={heritageCatalogPath}>Về thư viện</Link>.
         </StatusCard>
       </div>
     );
@@ -526,7 +469,7 @@ export function HeritageDetailPage() {
           <Button tone="secondary" onClick={catalog.refresh}>
             Thử lại
           </Button>{" "}
-          <Link to={catalogPath}>Về thư viện</Link>
+          <Link to={heritageCatalogPath}>Về thư viện</Link>
         </StatusCard>
       </div>
     );
@@ -534,14 +477,14 @@ export function HeritageDetailPage() {
     app.mode === "api"
       ? catalog.record && toHeritageDisplay(catalog.record)
       : preview.heritages.find((heritage) =>
-          publicSite ? heritage.slug === slug : heritage.id === heritageId,
+          slug ? heritage.slug === slug : heritage.id === heritageId,
         );
   if (!item)
     return (
       <div className="page-shell">
         <EmptyState title="Không tìm thấy hồ sơ" icon={<Landmark size={28} />}>
           Hồ sơ có thể đã bị xóa hoặc chưa được công bố.{" "}
-          <Link to={catalogPath}>Về thư viện</Link>.
+          <Link to={heritageCatalogPath}>Về thư viện</Link>.
         </EmptyState>
       </div>
     );
@@ -557,7 +500,7 @@ export function HeritageDetailPage() {
   return (
     <div className="detail-page page-shell">
       <nav className="breadcrumbs" aria-label="Breadcrumb">
-        <Link to={catalogPath}>Di sản</Link>
+        <Link to={heritageCatalogPath}>Di sản</Link>
         <span>/</span>
         <span>{item.name}</span>
       </nav>
@@ -602,9 +545,7 @@ export function HeritageDetailPage() {
           <div className="detail-actions">
             <Button
               onClick={() =>
-                navigate(
-                  `${publicSite ? "/hoi-dap" : "/chat"}?heritage=${encodeURIComponent(item.id)}`,
-                )
+                navigate(`/hoi-dap?heritage=${encodeURIComponent(item.id)}`)
               }
             >
               <MessageSquareText size={16} /> Hỏi về di sản
@@ -619,7 +560,7 @@ export function HeritageDetailPage() {
                 <MapPin size={16} /> Mở trên bản đồ
               </Button>
             )}
-            <FavoriteButton id={item.id} text publicSite={publicSite} />
+            <FavoriteButton id={item.id} />
           </div>
         </div>
       </header>

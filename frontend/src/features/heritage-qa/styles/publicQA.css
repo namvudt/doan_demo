@@ -32,6 +32,11 @@
 .site-qa-heading .button {
   border-radius: 30px;
 }
+.site-qa-answer-card .site-qa-bookmark {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 16px;
+}
 .site-qa-form,
 .site-qa-answer {
   display: grid;

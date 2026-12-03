@@ -1,266 +1,283 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CircleUserRound, LogOut, RotateCcw, UserRoundCog } from "lucide-react";
+import { LogOut, RotateCcw, UserRound } from "lucide-react";
 import { useApp } from "../../app/AppContext";
-import { usePreview } from "../../preview/PreviewProvider";
-import type { PreviewRole } from "../../preview/types";
+import { Breadcrumb } from "../../components/Breadcrumb";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
-import { Badge, Field, StatusCard } from "../../ui/Ui";
+import { usePreview } from "../../preview/PreviewProvider";
+import { Field, StatusCard } from "../../ui/Ui";
+import "./account.css";
+
+type ProfileAction = "save" | "refresh" | "logout";
+
+const roleLabels: Record<string, string> = {
+  admin: "Quản trị viên",
+  editor: "Biên tập viên",
+  user: "Thành viên",
+  guest: "Khách",
+};
 
 export function ProfilePage() {
   const app = useApp();
   const preview = usePreview();
   const navigate = useNavigate();
-  const [name, setName] = useState(
-    app.account?.display_name || preview.currentUser?.fullName || "",
-  );
-  const [busy, setBusy] = useState(false);
-  const [profileError, setProfileError] = useState("");
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setProfileError("");
+  const [busy, setBusy] = useState<ProfileAction>();
+  const [error, setError] = useState("");
+
+  const isPreview = app.mode === "preview";
+  const previewUser = isPreview ? preview.currentUser : null;
+  const session = isPreview ? null : app.apiSession;
+  const account = isPreview ? null : app.account;
+  const displayName =
+    previewUser?.fullName || account?.display_name || session?.label || "Khách";
+  const email = previewUser?.email || account?.email;
+  const role = previewUser ? preview.currentRole : account?.role || "guest";
+  const nameParts = displayName.trim().split(/\s+/);
+  const initials = [
+    nameParts[0][0],
+    nameParts.length > 1 && nameParts.at(-1)?.[0],
+  ]
+    .filter(Boolean)
+    .join("")
+    .toLocaleUpperCase("vi");
+
+  const perform = async (
+    action: ProfileAction,
+    operation: () => void | Promise<void>,
+  ) => {
+    if (busy) return;
+    setBusy(action);
+    setError("");
     try {
-      if (app.mode === "preview") {
+      await operation();
+    } catch (reason) {
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : "Thao tác chưa hoàn tất. Hãy thử lại.";
+      if (action === "logout") app.notify(message, "error");
+      else setError(message);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = String(
+      new FormData(event.currentTarget).get("displayName") || "",
+    ).trim();
+    if (!name) {
+      setError("Hãy nhập tên hiển thị.");
+      return;
+    }
+    void perform("save", async () => {
+      if (isPreview) {
         preview.updateProfile({ fullName: name });
         app.notify("Đã cập nhật hồ sơ mô phỏng.");
       } else {
         await app.updateAccountName(name);
         app.notify("Đã lưu tên hiển thị trên server.");
       }
-    } catch (reason) {
-      setProfileError(
-        reason instanceof Error ? reason.message : "Không thể cập nhật hồ sơ.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    });
   };
-  const refresh = async () => {
-    setBusy(true);
-    setProfileError("");
-    try {
-      await app.refreshAccountSession();
-    } catch (reason) {
-      setProfileError(
-        reason instanceof Error ? reason.message : "Không gia hạn được phiên.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  const logout = async () => {
-    setBusy(true);
-    try {
-      if (app.mode === "preview") preview.logout();
+
+  const logout = () =>
+    void perform("logout", async () => {
+      if (isPreview) preview.logout();
       else await app.logoutApiSession();
-      navigate("/login", { replace: true });
-    } catch (reason) {
-      app.notify(
-        reason instanceof Error ? reason.message : "Không thể đăng xuất.",
-        "error",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
+      navigate("/dang-nhap", { replace: true });
+    });
+
   return (
-    <div className="page-shell profile-page">
-      <header className="page-heading">
-        <div>
-          <span className="eyebrow">TÀI KHOẢN & PHIÊN</span>
-          <h1>Không gian của bạn</h1>
-          <p>
-            {app.mode === "preview"
-              ? "Danh tính mô phỏng chỉ tồn tại trong UI Preview."
-              : app.account
-                ? "Tài khoản giữ hội thoại và di sản yêu thích trên backend."
-                : "Phiên khách sở hữu riêng asset, run và lịch sử trong backend."}
-          </p>
-        </div>
+    <div className="page-shell site-profile">
+      <Breadcrumb to="/" label="Trang chủ" current="Hồ sơ" />
+      <header className="site-page-heading account-heading">
+        <h1>Hồ sơ của bạn</h1>
+        <p>
+          {isPreview
+            ? "Quản lý thông tin và phiên mô phỏng trong UI Preview."
+            : "Quản lý thông tin tài khoản và phiên đăng nhập của bạn."}
+        </p>
       </header>
-      {app.mode === "preview" && preview.currentUser ? (
-        <div className="profile-grid">
-          <section className="panel profile-summary">
-            <span className="profile-avatar-large">
-              {preview.currentUser.fullName.slice(0, 2).toUpperCase()}
+      {previewUser || session ? (
+        <div className="profile-columns">
+          <section
+            className="profile-card profile-identity"
+            aria-label="Danh tính"
+          >
+            <span className="profile-monogram" aria-hidden="true">
+              {email ? initials : <UserRound size={34} />}
             </span>
-            <h2>{preview.currentUser.fullName}</h2>
-            <p>{preview.currentUser.email}</p>
-            <div className="detail-badges">
-              <Badge tone={preview.currentRole === "admin" ? "gold" : "blue"}>
-                {preview.currentRole}
-              </Badge>
-              <Badge tone="green">{preview.currentUser.status}</Badge>
-            </div>
-            <p className="small muted">
-              Danh tính hư cấu · tạo{" "}
-              {new Date(preview.currentUser.createdAt).toLocaleDateString(
-                "vi-VN",
-              )}
-            </p>
-          </section>
-          <section className="panel">
-            <h2>Thông tin mô phỏng</h2>
-            <form className="form-stack" onSubmit={submit}>
-              <Field label="Tên hiển thị">
-                <input value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <Field label="Email">
-                <input value={preview.currentUser.email} disabled />
-              </Field>
-              {profileError && (
-                <p className="form-alert" role="alert">
-                  {profileError}
-                </p>
-              )}
-              <Button type="submit">Lưu trong Preview</Button>
-            </form>
-          </section>
-          <section className="panel preview-role-panel">
-            <div className="section-head">
-              <div>
-                <h2>Chuyển vai trò Preview</h2>
-                <p>Công cụ kiểm thử giao diện, không cấp quyền backend.</p>
-              </div>
-              <UserRoundCog size={22} />
-            </div>
-            <div className="role-switch">
-              {(["guest", "user", "admin"] as PreviewRole[]).map((role) => (
-                <button
-                  key={role}
-                  className={preview.currentRole === role ? "active" : ""}
-                  onClick={() => {
-                    setProfileError("");
-                    try {
-                      const user = preview.switchRole(role);
-                      setName(user.fullName);
-                    } catch (reason) {
-                      setProfileError(
-                        reason instanceof Error
-                          ? reason.message
-                          : "Không thể chuyển vai trò.",
-                      );
-                    }
-                  }}
-                >
-                  {role}
-                </button>
-              ))}
-            </div>
-            <StatusCard kind="warning" title="Route guard chỉ là trình bày">
-              Vai trò Preview chỉ thay đổi giao diện mô phỏng. Quyền biên tập
-              trên server được kiểm tra theo tài khoản đã đăng nhập.
-            </StatusCard>
-          </section>
-          <section className="panel profile-danger">
-            <h2>Kết thúc phiên Preview</h2>
-            <p>
-              Đăng xuất không xóa catalog mô phỏng; “Đặt lại Preview” sẽ khôi
-              phục toàn bộ fixture ban đầu.
-            </p>
-            <div className="button-row">
-              <Button tone="secondary" onClick={logout} disabled={busy}>
-                <LogOut size={16} /> Đăng xuất
-              </Button>
-              <Button
-                tone="danger"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Khôi phục toàn bộ dữ liệu UI Preview về ban đầu?",
-                    )
-                  )
-                    preview.resetPreview();
-                }}
-              >
-                <RotateCcw size={16} /> Đặt lại Preview
-              </Button>
-            </div>
-          </section>
-        </div>
-      ) : app.mode === "api" && app.apiSession ? (
-        <div className="profile-grid api-profile-grid">
-          <section className="panel profile-summary">
-            <span className="profile-avatar-large">
-              <CircleUserRound size={35} />
-            </span>
-            <h2>{app.apiSession.label}</h2>
-            <p>{app.account?.email || "Guest session"}</p>
-            <Badge tone="blue">{app.account?.role || "Phiên khách"}</Badge>
-          </section>
-          <section className="panel">
-            <h2>Chi tiết phiên</h2>
-            <dl className="detail-facts">
-              <div>
-                <dt>Session ID</dt>
-                <dd className="mono">{app.apiSession.session_id}</dd>
-              </div>
-              <div>
-                <dt>Hết hạn</dt>
-                <dd>
-                  {new Date(app.apiSession.expires_at).toLocaleString("vi-VN")}
-                </dd>
-              </div>
+            <h2>{displayName}</h2>
+            <p>{email || "Phiên khách"}</p>
+            <dl>
               <div>
                 <dt>Vai trò</dt>
                 <dd>
-                  {app.account?.role || "Phiên khách không có quyền biên tập"}
+                  <span className="profile-role">
+                    {roleLabels[role] || role}
+                  </span>
                 </dd>
               </div>
+              {previewUser && (
+                <div>
+                  <dt>Ngày tạo</dt>
+                  <dd>
+                    {new Date(previewUser.createdAt).toLocaleDateString(
+                      "vi-VN",
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
-          {app.account && (
-            <section className="panel">
-              <h2>Thông tin tài khoản</h2>
-              <form className="form-stack" onSubmit={submit}>
-                <Field label="Tên hiển thị">
-                  <input
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    maxLength={80}
-                  />
-                </Field>
-                {profileError && (
-                  <p className="form-alert" role="alert">
-                    {profileError}
+
+          <div className="profile-settings">
+            {error && (
+              <StatusCard kind="error" title="Thao tác chưa hoàn tất">
+                {error}
+              </StatusCard>
+            )}
+            {(previewUser || account) && (
+              <section className="profile-card">
+                <h2>Thông tin tài khoản</h2>
+                <form className="form-stack" onSubmit={submit}>
+                  <Field label="Tên hiển thị">
+                    <input
+                      key={`${previewUser?.id || account?.account_id}:${displayName}`}
+                      name="displayName"
+                      defaultValue={displayName}
+                      autoComplete="name"
+                      maxLength={80}
+                      required
+                    />
+                  </Field>
+                  <Field label="Email">
+                    <input value={email || ""} type="email" readOnly />
+                  </Field>
+                  <Button type="submit" disabled={Boolean(busy)}>
+                    {busy === "save"
+                      ? "Đang lưu…"
+                      : isPreview
+                        ? "Lưu trong Preview"
+                        : "Lưu thông tin tài khoản"}
+                  </Button>
+                </form>
+              </section>
+            )}
+            <section className="profile-card">
+              <h2>{session ? "Thông tin phiên" : "Phiên Preview"}</h2>
+              {session ? (
+                <>
+                  <dl className="profile-session">
+                    <div>
+                      <dt>Mã phiên</dt>
+                      <dd className="mono">{session.session_id}</dd>
+                    </div>
+                    <div>
+                      <dt>Hết hạn</dt>
+                      <dd>
+                        {new Date(session.expires_at).toLocaleString("vi-VN")}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="profile-session-note">
+                    {account
+                      ? "Thu hồi phiên sẽ đăng xuất thiết bị hiện tại."
+                      : "Thu hồi phiên sẽ kết thúc quyền truy cập vào lịch sử của phiên khách này và yêu cầu hủy các lượt hỏi đang chờ hoặc đang chạy."}
                   </p>
-                )}
-                <Button type="submit" disabled={busy}>
-                  Lưu thông tin tài khoản
-                </Button>
-                <Button
-                  type="button"
-                  tone="secondary"
-                  disabled={busy}
-                  onClick={() => void refresh()}
-                >
-                  Gia hạn phiên đăng nhập
-                </Button>
-              </form>
+                  <div className="button-row">
+                    {account && (
+                      <Button
+                        tone="secondary"
+                        disabled={Boolean(busy)}
+                        onClick={() =>
+                          void perform("refresh", app.refreshAccountSession)
+                        }
+                      >
+                        <RotateCcw size={16} />
+                        {busy === "refresh"
+                          ? "Đang gia hạn…"
+                          : "Gia hạn phiên đăng nhập"}
+                      </Button>
+                    )}
+                    <Button
+                      tone="danger"
+                      onClick={logout}
+                      disabled={Boolean(busy)}
+                    >
+                      <LogOut size={16} />
+                      {busy === "logout"
+                        ? "Đang thu hồi…"
+                        : "Thu hồi và đăng xuất"}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Field label="Vai trò mô phỏng">
+                    <select
+                      value={preview.currentRole}
+                      onChange={(event) => {
+                        const role = event.target.value;
+                        if (
+                          role !== "guest" &&
+                          role !== "user" &&
+                          role !== "admin"
+                        )
+                          return;
+                        setError("");
+                        try {
+                          preview.switchRole(role);
+                        } catch (reason) {
+                          setError(
+                            reason instanceof Error
+                              ? reason.message
+                              : "Không thể chuyển vai trò.",
+                          );
+                        }
+                      }}
+                    >
+                      <option value="guest">Khách</option>
+                      <option value="user">Thành viên</option>
+                      <option value="admin">Quản trị viên</option>
+                    </select>
+                  </Field>
+                  <div className="button-row">
+                    <Button
+                      tone="secondary"
+                      onClick={logout}
+                      disabled={Boolean(busy)}
+                    >
+                      <LogOut size={16} /> Đăng xuất
+                    </Button>
+                    <Button
+                      tone="ghost"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Khôi phục toàn bộ dữ liệu UI Preview về ban đầu?",
+                          )
+                        )
+                          preview.resetPreview();
+                      }}
+                    >
+                      <RotateCcw size={16} /> Đặt lại Preview
+                    </Button>
+                  </div>
+                </>
+              )}
             </section>
-          )}
-          <section className="panel profile-danger">
-            <h2>Thu hồi phiên</h2>
-            <p>
-              {app.account
-                ? "Đăng xuất thiết bị hiện tại. Bạn có thể đăng nhập lại để xem dữ liệu tài khoản; các thiết bị khác vẫn giữ phiên riêng."
-                : "Backend sẽ thu hồi token, yêu cầu hủy các run đang queued/running và bạn sẽ mất quyền truy cập lịch sử thuộc phiên này."}
-            </p>
-            <Button tone="danger" onClick={logout} disabled={busy}>
-              <LogOut size={16} />{" "}
-              {busy ? "Đang thu hồi…" : "Thu hồi và đăng xuất"}
-            </Button>
-          </section>
+          </div>
         </div>
       ) : (
-        <EmptyState
-          title="Chưa có danh tính hoặc phiên"
-          icon={<CircleUserRound size={28} />}
-        >
-          Hãy{" "}
-          <Link to="/login">đăng nhập Preview hoặc truy cập phiên khách</Link>.
+        <EmptyState title="Chưa đăng nhập" icon={<UserRound size={28} />}>
+          <Link to="/dang-nhap" state={{ from: "/profile" }}>
+            Đăng nhập
+          </Link>{" "}
+          để xem hồ sơ.
         </EmptyState>
       )}
     </div>

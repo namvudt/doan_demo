@@ -122,12 +122,7 @@ test("wheel over map results scrolls the list without zooming the map", async ({
       (element) => element.scrollHeight - element.clientHeight,
     ),
   ).toBeGreaterThan(40);
-  const bounds = await results.boundingBox();
-  expect(bounds).not.toBeNull();
-  await page.mouse.move(
-    bounds!.x + bounds!.width / 2,
-    bounds!.y + bounds!.height / 2,
-  );
+  await results.hover({ position: { x: 24, y: 40 } });
   await page.mouse.wheel(0, 400);
   await expect
     .poll(() => results.evaluate((element) => element.scrollTop))

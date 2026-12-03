@@ -226,6 +226,13 @@ test("selection keeps existing marker nodes and stable views keep their tiles", 
   for (const tile of tiles) {
     expect(await tile.evaluate((node) => node.isConnected)).toBe(true);
   }
+  await page.locator('.heritage-pin[title="Đô thị cổ Hội An"]').click();
+  await expect(page.locator(".leaflet-popup")).toContainText(
+    "Đô thị cổ Hội An",
+  );
+  await expect(page.locator(".map-preview-card h2")).toHaveText(
+    "Đô thị cổ Hội An",
+  );
   expect(traffic.errors).toEqual([]);
 });
 
@@ -300,12 +307,10 @@ test("list-only, collapsed panels and expanded map retain the camera", async ({
   expect(Math.abs(afterExpansion.x - initial.x)).toBeLessThanOrEqual(2);
   expect(Math.abs(afterExpansion.y - initial.y)).toBeLessThanOrEqual(2);
 
-  await page
-    .getByRole("textbox", { name: "Tìm trên bản đồ" })
-    .fill("không có di sản xyz");
+  await page.getByLabel("Tìm trên bản đồ").fill("không có di sản xyz");
   await expect(page.locator(".map-result")).toHaveCount(0);
   await retained(page, pane, ".leaflet-map-pane");
-  await page.getByRole("textbox", { name: "Tìm trên bản đồ" }).fill("");
+  await page.getByLabel("Tìm trên bản đồ").fill("");
   await settleMap(page);
   await retained(page, pane, ".leaflet-map-pane");
   expect(traffic.documents).toHaveLength(1);
@@ -322,6 +327,8 @@ test("failed tiles recover without resetting the camera and schematic keeps the 
   expect(traffic.tiles.length).toBeGreaterThan(0);
   const pane = await page.locator(".leaflet-map-pane").elementHandle();
   const markers = await page.locator(".heritage-pin").elementHandles();
+  await page.getByRole("button", { name: "Chọn Tháp Rùa trên sơ đồ" }).click();
+  await expect(page.locator(".map-preview-card h2")).toHaveText("Tháp Rùa");
   const before = await cameraSnapshot(page);
   traffic.failTiles = false;
   await page
@@ -371,7 +378,10 @@ test("leaving during map movement disposes pending callbacks", async ({
       .locator(".map-results")
       .getByRole("button", { name: /Đô thị cổ Hội An/ })
       .click();
-    await page.locator('.main-nav a[href="/heritages"]').click();
+    await page
+      .getByRole("navigation", { name: "Điều hướng trang web" })
+      .getByRole("link", { name: "Di sản" })
+      .click();
     await expect(page.locator(".leaflet-container")).toHaveCount(0);
     await expect(page.locator(".heritage-grid")).toBeVisible();
   }
@@ -387,13 +397,13 @@ test("@mobile map panels and expanded map fit the viewport", async ({
   await openMap(page);
   const pane = await page.locator(".leaflet-map-pane").elementHandle();
   await expect(
-    page.getByRole("button", { name: "Mở danh sách", exact: true }),
+    page.getByRole("button", { name: "Chỉ danh sách", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Mở danh sách", exact: true }).click();
-  await expect(page.locator(".map-results")).toBeVisible();
   await page
-    .getByRole("button", { name: "Thu gọn danh sách", exact: true })
+    .getByRole("button", { name: "Chỉ danh sách", exact: true })
     .click();
+  await expect(page.locator(".map-results")).toBeVisible();
+  await page.getByRole("button", { name: "Hiện bản đồ", exact: true }).click();
   await page
     .getByRole("button", { name: "Mở rộng bản đồ", exact: true })
     .click();
