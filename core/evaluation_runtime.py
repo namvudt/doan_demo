@@ -9,6 +9,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.gateway import BudgetExceeded, LLMManager
+from core.model_errors import failure_info, is_retryable_provider_error
 
 
 class EvaluationPolicy(BaseModel):
@@ -21,6 +22,8 @@ class EvaluationPolicy(BaseModel):
     fallback_api_key_env: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]*$")
     high_demand_backoff_seconds: float = Field(default=60, ge=1, le=3600)
     max_consecutive_failures: int = Field(default=3, ge=1, le=20)
+    transient_retries: int = Field(default=0, ge=0, le=2)
+    transient_backoff_seconds: float = Field(default=10, ge=0, le=600)
 
 
 class EvaluationPaused(RuntimeError):
@@ -78,6 +81,13 @@ class EvaluationGate:
         with self._lock:
             return {
                 "provider_calls": self.provider_calls,
+                "provider_generation_requests": sum(
+                    event.get("kind", "generation") == "generation"
+                    for event in self.provider_events
+                ),
+                "provider_metadata_requests": sum(
+                    event.get("kind") == "model_metadata" for event in self.provider_events
+                ),
                 "stop_reason": self.stop_reason,
                 "retry_not_before": self.retry_not_before,
                 "request_start_times": list(self.request_start_times),
@@ -91,7 +101,15 @@ class EvaluationGate:
             self._next_start = max(self._next_start, self.monotonic() + seconds)
 
     def request(
-        self, callback, *, remaining_seconds, cancel_check=None, call_id=None, slot="primary"
+        self,
+        callback,
+        *,
+        remaining_seconds,
+        cancel_check=None,
+        call_id=None,
+        slot="primary",
+        kind="generation",
+        pause_on_429=True,
     ):
         # Hold the lock through the request: graph branches cannot overlap generation.
         with self._lock:
@@ -117,6 +135,7 @@ class EvaluationGate:
             event = {
                 "request": self.provider_calls,
                 "call_id": call_id,
+                "kind": kind,
                 "credential_slot": slot,
                 "started_at": self.wall(),
                 "status": "running",
@@ -135,7 +154,7 @@ class EvaluationGate:
                 event.update(status="error", finished_at=self.wall())
                 if isinstance(code, int) and 100 <= code <= 599:
                     event["provider_status_code"] = code
-                if str(code) == "429":
+                if str(code) == "429" and pause_on_429:
                     self.stop_reason = "provider_429"
                     self.retry_not_before = self.wall() + max(
                         self.policy.quota_cooldown_seconds,
@@ -177,48 +196,114 @@ class PacedLLMManager(LLMManager):
         with self.gate._lock:
             return self._paced_provider_call(*args, **kwargs)
 
+    def _gemini_fallback_key(self, provider: str) -> str:
+        if provider != "gemini" or self._vertex_enabled():
+            return ""
+        return self._credentials.get(self.gate.policy.fallback_api_key_env or "", "").strip()
+
     def _paced_provider_call(self, *args, **kwargs):
         call = super()._provider_call
         provider, _, model = args[:3]
         identifier = str(uuid4())
         self._evaluation_local.call_id = identifier
-        backup = self._credentials.get(self.gate.policy.fallback_api_key_env or "", "").strip()
+        backup = self._gemini_fallback_key(provider)
 
         def invoke(slot):
             params = list(args)
             if slot == "fallback" and provider == "gemini" and backup:
                 params[1] = self._client(provider, model, backup)
+            return call(*params, **kwargs)
+
+        return self._paced_request(provider, invoke, identifier=identifier)
+
+    def _preflight_probe(self, provider, model, credential):
+        from core.preflight import probe_model_metadata
+
+        backup = self._gemini_fallback_key(provider)
+
+        def invoke(slot):
+            key = backup if slot == "fallback" and provider == "gemini" and backup else credential
+            return probe_model_metadata(
+                self,
+                provider,
+                model,
+                key,
+                timeout=min(self.config.preflight_timeout_seconds, self.remaining_seconds()),
+            )
+
+        # Metadata has the same pacing, recovery, cancellation and batch request
+        # budget as generation. It never consumes a logical generation attempt.
+        with self.gate._lock:
+            return self._paced_request(
+                provider, invoke, identifier=str(uuid4()), kind="model_metadata"
+            )
+
+    def _paced_request(self, provider, callback, *, identifier, kind="generation"):
+        backup = self._gemini_fallback_key(provider)
+
+        def invoke(slot):
             return self.gate.request(
-                lambda: call(*params, **kwargs),
+                lambda: callback(slot),
                 remaining_seconds=self.remaining_seconds,
                 cancel_check=self.cancel_check,
                 call_id=identifier,
                 slot=slot,
+                kind=kind,
+                pause_on_429=not self._vertex_enabled(),
             )
 
-        slot = self.gate.credential_slot if provider == "gemini" else "primary"
-        try:
-            return invoke(slot)
-        except Exception as error:
-            code = getattr(error, "status_code", None) or getattr(error, "code", None)
-            if str(code) == "503" and provider == "gemini" and backup and slot == "primary":
-                delay = max(
-                    self.gate.policy.high_demand_backoff_seconds,
-                    retry_after_seconds(error, self.gate.wall()),
-                )
-                self.gate.credential_slot = "fallback"
-                self.gate.defer(delay)
-                try:
-                    return invoke("fallback")
-                except Exception as fallback_error:
-                    self._pause_provider_error(fallback_error)
-                    raise
-            self._pause_provider_error(error)
-            raise
+        slot = self.gate.credential_slot if (provider == "gemini" and backup) else "primary"
+        transient_count = 0
+        while True:
+            try:
+                return invoke(slot)
+            except Exception as error:
+                code = getattr(error, "status_code", None) or getattr(error, "code", None)
+                if str(code) == "503" and provider == "gemini" and backup and slot == "primary":
+                    delay = max(
+                        self.gate.policy.high_demand_backoff_seconds,
+                        retry_after_seconds(error, self.gate.wall()),
+                    )
+                    self.gate.credential_slot = slot = "fallback"
+                    self.gate.defer(delay)
+                    continue
+                # A quota failure always pauses on AI Studio API keys. On Vertex AI,
+                # HTTP 429 is typically a brief Dynamic Shared Quota spike, so allow
+                # bounded transient retries before pausing the batch.
+                allow_429_retry = self._vertex_enabled() and str(code) == "429"
+                if (
+                    (str(code) != "429" or allow_429_retry)
+                    and not self.gate.stop_reason
+                    and transient_count < self.gate.policy.transient_retries
+                    and is_retryable_provider_error(error)
+                ):
+                    transient_count += 1
+                    self.gate.defer(
+                        max(
+                            self.gate.policy.transient_backoff_seconds
+                            * (2 ** (transient_count - 1)),
+                            self.gate.policy.high_demand_backoff_seconds
+                            if str(code) == "503"
+                            else 0,
+                            retry_after_seconds(error, self.gate.wall()),
+                        )
+                    )
+                    continue
+                self._pause_provider_error(error)
+                raise
 
     def _pause_provider_error(self, error):
+        if self.gate.stop_reason:
+            return
         code = getattr(error, "status_code", None) or getattr(error, "code", None)
-        if str(code) == "503":
+        diagnostic = failure_info(error)
+        if str(code) == "429":
+            self.gate.stop_reason = "provider_429"
+            self.gate.retry_not_before = self.gate.wall() + max(
+                self.gate.policy.quota_cooldown_seconds,
+                retry_after_seconds(error, self.gate.wall()),
+            )
+        elif str(code) == "503":
             self.gate.stop_reason = "provider_503"
             self.gate.retry_not_before = self.gate.wall() + max(
                 self.gate.policy.high_demand_backoff_seconds,
@@ -226,6 +311,14 @@ class PacedLLMManager(LLMManager):
             )
         elif self.gate.credential_slot == "fallback" and str(code) in {"400", "401", "403"}:
             self.gate.stop_reason = "fallback_credential_rejected"
+        elif diagnostic.get("error_category") == "configuration":
+            self.gate.stop_reason = "model_configuration"
+        elif is_retryable_provider_error(error):
+            self.gate.stop_reason = "provider_unavailable"
+            self.gate.retry_not_before = self.gate.wall() + max(
+                self.gate.policy.transient_backoff_seconds,
+                retry_after_seconds(error, self.gate.wall()),
+            )
         if self.gate.stop_reason and self.gate.on_change:
             self.gate.on_change()
 

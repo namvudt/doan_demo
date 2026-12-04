@@ -1,0 +1,11 @@
+# No routine delay between model calls; pause only between samples.
+request_spacing_seconds: 0
+case_spacing_seconds: 5
+quota_cooldown_seconds: 120
+high_demand_backoff_seconds: 60
+max_cases: 20
+max_provider_calls: 160
+fallback_api_key_env: GEMINI_FALLBACK_API_KEY
+transient_retries: 1
+transient_backoff_seconds: 30
+max_consecutive_failures: 3

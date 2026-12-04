@@ -1,5 +1,7 @@
 """Typed response failures with diagnostic metadata, never SDK request/error bodies."""
 
+import httpx
+
 DIAGNOSTIC_KEYS = {
     "finish_reason",
     "block_reason",
@@ -11,6 +13,10 @@ DIAGNOSTIC_KEYS = {
     "error_category",
     "retryable",
     "role",
+    "provider",
+    "model",
+    "probe",
+    "probe_error_type",
 }
 
 PROVIDER_REASONS = {
@@ -65,6 +71,27 @@ class ReviewValidationError(ValueError):
         super().__init__(code)
 
 
+def is_transport_error(error):
+    """Recognize SDK transport failures without inspecting request/error bodies."""
+    return isinstance(
+        error,
+        (
+            TimeoutError,
+            ConnectionError,
+            httpx.TimeoutException,
+            httpx.NetworkError,
+            httpx.RemoteProtocolError,
+        ),
+    ) or type(error).__name__ in {
+        "APITimeoutError",
+        "APIConnectionError",
+        "ConnectTimeout",
+        "ReadTimeout",
+        "ConnectError",
+        "RemoteProtocolError",
+    }
+
+
 def failure_info(error, role=None):
     cause = error.__cause__
     if isinstance(error, RuntimeError) and cause is not None:
@@ -100,14 +127,7 @@ def failure_info(error, role=None):
         info.update(error_code="model_not_found", error_category="configuration")
     elif status == 429 or status and status >= 500:
         info.update(error_code="provider_unavailable", retryable=True)
-    elif isinstance(error, (TimeoutError, ConnectionError)) or type(error).__name__ in {
-        "APITimeoutError",
-        "APIConnectionError",
-        "ConnectTimeout",
-        "ReadTimeout",
-        "ConnectError",
-        "RemoteProtocolError",
-    }:
+    elif is_transport_error(error):
         info.update(error_code="provider_unavailable", retryable=True)
     elif isinstance(error, ReviewValidationError):
         info.update(
@@ -118,6 +138,12 @@ def failure_info(error, role=None):
     elif isinstance(error, ModelResponseError):
         info.update(error.diagnostics, retryable=isinstance(error, TruncatedModelResponse))
     return info
+
+
+def is_retryable_provider_error(error):
+    """Use the same classification for execution and public diagnostic metadata."""
+    info = failure_info(error)
+    return info.get("error_code") == "provider_unavailable" and bool(info.get("retryable"))
 
 
 def enum_name(value):

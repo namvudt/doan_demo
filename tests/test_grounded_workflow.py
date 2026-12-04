@@ -76,7 +76,21 @@ def responder(*, broken="once", rivals=False):
             assessments = [{"slot_id": "country", "status": "complete", "missing_information": []}]
             if broken == "always" or (broken == "once" and "contract_repair" not in data):
                 return json.dumps({"slot_assessments": assessments})
-            source = next(e for e in data["evidence"] if e["kind"] == "source")
+            source = next((e for e in data["evidence"] if e["kind"] == "source"), None)
+            if source is None:
+                return json.dumps(
+                    {
+                        "claims": [],
+                        "slot_assessments": [
+                            {
+                                "slot_id": slot["slot_id"],
+                                "status": "unanswered",
+                                "missing_information": ["Thiếu nguồn hoặc phạm vi so sánh"],
+                            }
+                            for slot in data["requested_slots"]
+                        ],
+                    }
+                )
             return json.dumps(
                 {
                     "claims": [

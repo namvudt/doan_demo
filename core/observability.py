@@ -17,6 +17,13 @@ from core.runtime_logging import context_fields, log_event
 from core.trace_content import sanitize_content
 
 METADATA_KEYS = {
+    "image_transport_width",
+    "image_transport_height",
+    "response_model_version",
+    "execution_mode",
+    "image_transport_bytes",
+    "image_transport_mime",
+    "image_encode_seconds",
     "tool",
     "call_id",
     "input_hash",

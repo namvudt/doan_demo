@@ -1,0 +1,10 @@
+request_spacing_seconds: 5.0
+case_spacing_seconds: 1.0
+quota_cooldown_seconds: 60.0
+high_demand_backoff_seconds: 30.0
+max_cases: 10
+max_provider_calls: 300
+fallback_api_key_env: GEMINI_FALLBACK_API_KEY
+transient_retries: 2
+transient_backoff_seconds: 15.0
+max_consecutive_failures: 3

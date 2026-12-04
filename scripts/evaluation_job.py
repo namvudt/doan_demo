@@ -7,15 +7,18 @@ import os
 import time
 from collections import Counter
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.benchmark_results import technical_failure
 from core.config import load_config
 from core.evaluation import digest, validate_manifest
 from core.evaluation_runtime import EvaluationGate, EvaluationPolicy, PacedLLMManager
 from core.evidence import normalized_text
 from core.model_errors import failure_info
+from scripts.benchmark_reporting import exposure_ledger, raw_answer_metrics
 from scripts.evaluate import ROOT, output_lock, read, run_predictions, save
 from scripts.viettravel import ensure_image, prepare_manifest, read_spec
 from workflow.service import RunService
@@ -27,11 +30,27 @@ class JobDefinition(BaseModel):
     dataset_spec: str = "config/evaluation/viettravel.yaml"
     profile: str = "config/evaluation/viettravel-adapted.yaml"
     policy: str = "config/evaluation/viettravel-pacing.yaml"
+    execution_mode: Literal["multiagent", "direct"] = "multiagent"
+    exposure_report: str | None = None
     shard_size: int = Field(default=20, ge=1, le=100)
     max_provider_calls: int = Field(default=12000, ge=1, le=100000)
     max_runtime_hours: float = Field(default=168, gt=0, le=720)
     capacity_cooldown_seconds: float = Field(default=300, ge=1, le=86400)
     max_capacity_pauses: int = Field(default=3, ge=0, le=20)
+
+
+_SHARD_JSON_CACHE: dict[str, tuple[int, int, object]] = {}
+
+
+def _read_cached(filepath: Path):
+    stat = filepath.stat()
+    key = str(filepath)
+    cached = _SHARD_JSON_CACHE.get(key)
+    if cached is not None and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+        return cached[2]
+    data = read(filepath)
+    _SHARD_JSON_CACHE[key] = (stat.st_mtime_ns, stat.st_size, data)
+    return data
 
 
 def path(value):
@@ -66,7 +85,45 @@ def create_job(definition, *, manifest=None, destination=None):
     directory = (
         Path(destination) if destination else ROOT / "reports/evaluation/jobs" / definition.job_id
     )
+    config = load_config(path(definition.profile))
+    policy = EvaluationPolicy.model_validate(
+        yaml.safe_load(path(definition.policy).read_text("utf-8"))
+    )
+    source_provenance = read(provenance) if provenance.exists() else {}
+    prior_report = read(path(definition.exposure_report)) if definition.exposure_report else None
+    from scripts.viettravel import directory as dataset_directory
+
+    metadata_file = dataset_directory(spec) / "metadata.jsonl"
+    metadata_rows = (
+        [json.loads(line) for line in metadata_file.read_text("utf-8").splitlines()]
+        if metadata_file.exists() and definition.exposure_report
+        else None
+    )
+    ledger = exposure_ledger(cases, source_provenance, prior_report, metadata_rows)
     directory.mkdir(parents=True, exist_ok=False)
+    save(directory / "exposure.json", ledger)
+    save(directory / "profile.snapshot.json", config.snapshot())
+    save(directory / "policy.snapshot.json", policy.model_dump())
+    dependencies = [
+        path(definition.policy),
+        path(definition.dataset_spec),
+        directory / "exposure.json",
+    ]
+    if provenance.exists():
+        dependencies.append(provenance)
+    if definition.exposure_report:
+        dependencies.append(path(definition.exposure_report))
+    if metadata_file.exists():
+        dependencies.append(metadata_file)
+    if definition.execution_mode == "multiagent":
+        dependencies.extend(
+            p
+            for p in (
+                path(config.accuracy.entity_catalog),
+                path(config.accuracy.retrieval.corpus_path),
+            )
+            if p.is_file()
+        )
     save(
         directory / "job.json",
         {
@@ -78,7 +135,12 @@ def create_job(definition, *, manifest=None, destination=None):
             "upstream_split": upstream_split,
             "total_cases": len(cases),
             "development_exposed_test_ids": exposed,
-            "profile_hash": digest(load_config(path(definition.profile)).snapshot()),
+            "execution_mode": definition.execution_mode,
+            "profile_hash": digest(config.snapshot()),
+            "policy_hash": digest(policy.model_dump()),
+            "dependency_hashes": {
+                str(p.resolve()): hashlib.sha256(p.read_bytes()).hexdigest() for p in dependencies
+            },
             "engine_hash": engine_fingerprint(),
             "created_at": time.time(),
         },
@@ -112,6 +174,8 @@ def summarize(directory, job, *, write=True):
         else {}
     )
     by_source, usage_tokens, usage_requests = {}, 0, 0
+    records = []
+    metadata_requests = 0
     exposed = set(job["development_exposed_test_ids"])
     statuses, technical, total, calls, fallback, em, f1, untouched = (
         Counter(),
@@ -124,7 +188,8 @@ def summarize(directory, job, *, write=True):
         0,
     )
     for output in sorted(directory.glob("shards/*/predictions.json")):
-        for record in read(output):
+        for record in _read_cached(output):
+            records.append(record)
             result = record["result"]
             group = source_kinds.get(record["case_id"], "unclassified")
             group_stats = by_source.setdefault(
@@ -142,7 +207,7 @@ def summarize(directory, job, *, write=True):
                     usage_requests += 1
             total += 1
             statuses[result.get("answer_status") or result.get("status")] += 1
-            failed = result.get("status") in {"failed", "unverified"}
+            failed = technical_failure(result)
             technical += failed
             group_stats["technical_failures"] += failed
             if record["case_id"] not in exposed:
@@ -164,8 +229,12 @@ def summarize(directory, job, *, write=True):
                 f1 += overlap if not failed else 0
         progress = output.with_suffix(".run.json")
         if progress.exists():
-            meta = read(progress)
+            meta = _read_cached(progress)
             calls += meta["provider_calls"]
+            metadata_requests += sum(
+                event.get("kind") == "model_metadata"
+                for event in meta.get("provider_events", [])
+            )
             fallback += sum(
                 e.get("credential_slot") == "fallback" for e in meta.get("provider_events", [])
             )
@@ -174,6 +243,8 @@ def summarize(directory, job, *, write=True):
         "completed_cases": total,
         "total_cases": job["total_cases"],
         "provider_calls": calls,
+        "provider_generation_requests": calls - metadata_requests,
+        "provider_metadata_requests": metadata_requests,
         "credential_fallback_requests": fallback,
         "technical_failures": technical,
         "total_tokens_with_usage": usage_tokens,
@@ -187,6 +258,16 @@ def summarize(directory, job, *, write=True):
         "reference_token_f1": f1 / untouched if untouched else None,
         "note": "String agreement only; failed cases score zero. Source URL checks cannot prove image/entity independence. No human-reviewed accuracy claim.",
     }
+    ledger_path = directory / "exposure.json"
+    ledger = (
+        read(ledger_path)
+        if ledger_path.exists()
+        else {"case_flags": {identifier: ["previously_declared"] for identifier in exposed}}
+    )
+    result["execution_mode"] = job.get("execution_mode", "multiagent")
+    result["raw_final_response_metrics"] = raw_answer_metrics(
+        records, cases, source_kinds, ledger, reference_agreement
+    )
     if write:
         save(directory / "summary.json", result)
     return result
@@ -207,6 +288,13 @@ def run_job(directory, *, demo=False, resume=False, sleep=time.sleep):
         raise ValueError("Job manifest changed")
     if job.get("engine_hash") and job["engine_hash"] != engine_fingerprint():
         raise ValueError("Engine code changed; preserve this job and create a separate comparison")
+    for filename, expected in job.get("dependency_hashes", {}).items():
+        dependency = Path(filename)
+        if (
+            not dependency.is_file()
+            or hashlib.sha256(dependency.read_bytes()).hexdigest() != expected
+        ):
+            raise ValueError("Job dependency changed; create a separate comparison job")
     config = load_config(path(definition.profile))
     if digest(config.snapshot()) != job["profile_hash"]:
         raise ValueError("Workflow configuration changed; create a separate comparison job")
@@ -214,13 +302,23 @@ def run_job(directory, *, demo=False, resume=False, sleep=time.sleep):
     policy = EvaluationPolicy.model_validate(
         yaml.safe_load(path(definition.policy).read_text("utf-8"))
     )
+    if job.get("policy_hash") and digest(policy.model_dump()) != job["policy_hash"]:
+        raise ValueError("Evaluation pacing changed; create a separate comparison job")
     spec = read_spec(path(definition.dataset_spec))
     if spec["dataset"] != job["dataset"] or spec["revision"] != job["dataset_revision"]:
         raise ValueError("Dataset specification changed")
-    started, capacity_pauses = time.monotonic(), 0
-    state.update(status="running", worker_pid=os.getpid(), model_mode="demo" if demo else "live")
+    started, capacity_pauses = time.monotonic(), int(state.get("capacity_pauses", 0))
+    elapsed_before = state.get("elapsed_seconds", 0)
+    state.update(
+        status="running",
+        worker_pid=os.getpid(),
+        model_mode="demo" if demo else "live",
+        stop_reason=None,
+        retry_not_before=None,
+    )
 
     def update(**fields):
+        fields["elapsed_seconds"] = elapsed_before + time.monotonic() - started
         state.update(fields, updated_at=time.time())
         save(directory / "state.json", state)
 
@@ -237,7 +335,10 @@ def run_job(directory, *, demo=False, resume=False, sleep=time.sleep):
                 if summary["provider_calls"] >= definition.max_provider_calls:
                     update(status="paused", stop_reason="job_provider_budget", **summary)
                     break
-                if time.monotonic() - started > definition.max_runtime_hours * 3600:
+                if (
+                    elapsed_before + time.monotonic() - started
+                    > definition.max_runtime_hours * 3600
+                ):
                     update(status="paused", stop_reason="runtime_budget", **summary)
                     break
                 shard = cases[offset : offset + definition.shard_size]
@@ -258,7 +359,7 @@ def run_job(directory, *, demo=False, resume=False, sleep=time.sleep):
                 )
                 if not demo:
                     for image in dict.fromkeys(Path(c.image_path).name for c in shard):
-                        ensure_image(spec, image)
+                        ensure_image(spec, image, max_bytes=config.max_image_bytes)
                 while True:
                     previous = (
                         read(output.with_suffix(".run.json"))
@@ -301,10 +402,20 @@ def run_job(directory, *, demo=False, resume=False, sleep=time.sleep):
                         from api.demo import DemoManager, DemoSearch
 
                         manager = DemoManager(config)
-                        service = RunService(manager, search_engine_factory=DemoSearch)
+                        if definition.execution_mode == "direct":
+                            from core.direct_vqa import DirectVQAService
+
+                            service = DirectVQAService(manager)
+                        else:
+                            service = RunService(manager, search_engine_factory=DemoSearch)
                     else:
                         manager = PacedLLMManager(gate=gate, config=config)
-                        service = RunService(manager, benchmark=True)
+                        if definition.execution_mode == "direct":
+                            from core.direct_vqa import DirectVQAService
+
+                            service = DirectVQAService(manager)
+                        else:
+                            service = RunService(manager, benchmark=True)
                     update(phase="evaluating")
                     try:
                         run_predictions(

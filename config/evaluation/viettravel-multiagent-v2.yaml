@@ -1,0 +1,22 @@
+extends: viettravel-adapted.yaml
+workflow_version: evidence-minimal-complete-v2
+image_transport:
+  codec: jpeg
+  jpeg_quality: 95
+  max_long_side: 4096
+max_image_bytes: 40000000
+max_image_pixels: 80000000
+roles:
+  coordinator: {model: gemini-3.5-flash}
+  visual: {model: gemini-3.5-flash}
+  knowledge: {model: gemini-3.5-flash}
+  generation: {model: gemini-3.5-flash}
+  aggregator: {model: gemini-3.5-flash}
+  judge: {model: gemini-3.5-flash}
+budget:
+  max_llm_calls: 16
+  deadline_seconds: 600
+benchmark_answer:
+  enabled: true
+  mode: grounded
+  output_contract: minimal_complete_v2

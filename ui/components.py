@@ -467,7 +467,11 @@ def render_result(result, *, show_stages=True, show_draft=False, history=False, 
                 for evidence_id in claim.get("evidence_ids", []):
                     entry = registry.get(evidence_id)
                     if entry:
-                        st.caption("Bằng chứng " + entry["kind"])
+                        st.caption(
+                            "Dữ kiện trong câu hỏi — chỉ dùng cho suy luận có điều kiện"
+                            if entry["kind"] == "premise"
+                            else "Bằng chứng " + entry["kind"]
+                        )
                         st.write(entry["text"])
                         if image_data and entry.get("box"):
                             from core.tools import crop_root

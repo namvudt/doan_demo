@@ -1,0 +1,11 @@
+job_id: viettravel-test-multiagent-v3-20261201
+execution_mode: multiagent
+dataset_spec: config/evaluation/viettravel.yaml
+profile: config/evaluation/viettravel-multiagent-v3.yaml
+policy: config/evaluation/viettravel-multiagent-v3-pacing.yaml
+exposure_report: reports/evaluation/eval-v3-development-exposure.json
+shard_size: 10
+max_provider_calls: 20000
+max_runtime_hours: 168
+capacity_cooldown_seconds: 300
+max_capacity_pauses: 3

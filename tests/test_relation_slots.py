@@ -45,10 +45,10 @@ def test_nearby_temporal_and_unbounded_word_gaps_are_not_nearest(query):
 @pytest.mark.parametrize(
     "query",
     [
-        "Trong số các địa danh vừa liệt kê, nơi nào gần cổng nhất?",
+        "Trong số Địa điểm A và Địa điểm B, nơi nào gần cổng nhất?",
         "Nơi nào gần nhất trong phạm vi khu di tích?",
         "Nơi nào gần nhất trong bán kính 5 km?",
-        "Which is the closest among the listed monuments?",
+        "Which is the closest among Site A and Site B?",
         "Where is the nearest museum within 2 km?",
     ],
 )
@@ -64,7 +64,7 @@ def test_scope_policy_and_intent_extensions_are_configurable():
         nearest_scope_terms=["trong danh sách"],
     )
     assert is_nearest_query("Nơi kề cận nào trong danh sách?", policy)
-    assert not nearest_scope_missing("Nơi kề cận nào trong danh sách?", policy)
+    assert not nearest_scope_missing("Nơi kề cận nào trong danh sách A và B?", policy)
     assert is_nearest_query("Nơi sát nhất là gì?", policy)
     assert nearest_scope_missing("Nơi sát nhất là gì?", policy)
     assert not is_nearest_query("Nơi gần nhất?", policy)
@@ -99,7 +99,7 @@ def test_existing_correct_nearest_slot_is_preserved():
 
 
 def test_dropped_comparison_scope_is_restored_from_original_question():
-    query = "Trong số các lựa chọn đã nêu, nơi nào gần cổng nhất?"
+    query = "Trong số Địa điểm A và Địa điểm B, nơi nào gần cổng nhất?"
     slots = [{"slot_id": "nearest", "question": "Nơi nào gần cổng nhất?", "evidence_type": "mixed"}]
     result = atomic_slots(slots, query, QuestionPolicy())
     assert result[0]["question"] == query

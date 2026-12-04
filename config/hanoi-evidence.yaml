@@ -1,6 +1,10 @@
 # Opt-in quality profile. All values override config/default.yaml and can be changed here.
 extends: default.yaml
 workflow_version: evidence-v2
+image_transport:
+  codec: jpeg
+  jpeg_quality: 95
+  max_encoded_bytes: 20000000
 providers:
   gemini:
     json_schema_mode: compact

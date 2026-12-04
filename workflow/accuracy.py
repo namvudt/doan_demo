@@ -20,6 +20,12 @@ from core.evidence import (
     validate_review_contract,
 )
 from core.gateway import BudgetExceeded, safe_extract_json
+from core.intent import (
+    inference_answers_slot,
+    location_premise_inference,
+    normalize_slot_intents,
+    recognition_answers_slot,
+)
 from core.model_errors import ReviewValidationError, failure_info
 from core.perception import CONCISE_INSTRUCTIONS, SCENE_INSTRUCTIONS, asks_text_reading
 from core.questions import (
@@ -65,6 +71,7 @@ class AccuracyContext:
         self.question_subject = None
         self.review_diagnostics = {}
         self.disambiguation_rounds = 0
+        self.given_answers = {}
         hint = self.clarification_input.get("location_hint")
         self.location_hint = LocationHint.model_validate(hint).model_dump() if hint else None
 
@@ -101,6 +108,35 @@ class AccuracyContext:
             ).model_dump()
         ]
         self.slots = atomic_slots(self.slots, self.relation_question(query), self.policy.questions)
+        if self.policy.questions.enforce_slot_intent:
+            self.slots = normalize_slot_intents(self.slots, query)
+        inference = (
+            location_premise_inference(query, self.policy.entity_catalog)
+            if self.policy.questions.allow_explicit_premise_inference
+            else None
+        )
+        if (
+            inference
+            and len(self.slots) == 1
+            and self.slots[0]["evidence_type"] in {"historical", "mixed"}
+            and inference_answers_slot(inference, self.slots[0])
+        ):
+            item = {
+                "kind": "premise",
+                "text": query,
+                "version": stable_id("given", query),
+            }
+            item["evidence_id"] = stable_id("evidence", item)
+            self.evidence.append(item)
+            self.given_answers[self.slots[0]["slot_id"]] = {
+                "slot_id": self.slots[0]["slot_id"],
+                "text": inference["conclusion"],
+                "kind": "interpretation",
+                "verdict": "supported",
+                "evidence_ids": [item["evidence_id"]],
+                "quotations": [{"evidence_id": item["evidence_id"], "quote": query}],
+                "explanation": "Suy luận vị trí có điều kiện từ hai tiền đề đã nêu; không xác minh sự kiện bên ngoài.",
+            }
         if not self.policy.claim_policy.allow_han_nom_reading:
             self.unsupported_slots = {
                 s["slot_id"] for s in self.slots if asks_han_reading(s["question"])
@@ -120,6 +156,7 @@ class AccuracyContext:
         needs_knowledge = any(
             s["evidence_type"] in {"historical", "mixed"}
             and s["slot_id"] not in self.unsupported_slots
+            and s["slot_id"] not in self.given_answers
             for s in self.slots
         )
         plan["selected_agents"] = [
@@ -204,7 +241,10 @@ class AccuracyContext:
         ):
             expert = previous.expert_results["visual"]
             findings = VisualFindings.model_validate(expert["meta"]["findings"])
-            self.evidence = [dict(e) for e in previous.evidence if e["kind"] in {"visual", "ocr"}]
+            self.evidence = [
+                *[e for e in self.evidence if e["kind"] == "premise"],
+                *[dict(e) for e in previous.evidence if e["kind"] in {"visual", "ocr"}],
+            ]
             self.tools.regions = [dict(r) for r in previous.regions]
             meta = {**expert["meta"], "reused": True, "source_run_id": previous.run_id}
             self.reused_nodes.append("visual")
@@ -321,7 +361,7 @@ class AccuracyContext:
                 "omitted_observations": omitted,
             }
             if disambiguating:
-                self.evidence = [e for e in self.evidence if e["kind"] == "source"]
+                self.evidence = [e for e in self.evidence if e["kind"] in {"source", "premise"}]
             for obs in findings.observations:
                 item = {
                     "kind": "visual",
@@ -377,7 +417,27 @@ class AccuracyContext:
         combined = list(
             {c["entity_id"]: c for c in [*self.candidates, *visual_candidates]}.values()
         )
-        visual_target = self.catalog.most_specific({c["entity_id"] for c in visual_candidates})
+        current_support = candidate_support(
+            findings, [e for e in self.evidence if e["kind"] == "visual"], self.catalog
+        )
+        strong = {
+            row["entity_id"]
+            for row in current_support
+            if row["basis"] in {"readable_name", "distinctive_configuration"}
+            and len(set(row["evidence_ids"])) >= self.policy.recognition.min_observations
+        }
+        weak = {
+            row["entity_id"]
+            for row in current_support
+            if row["basis"] in {"generic_appearance", "none"}
+        } - strong
+        # Missing support remains a competing hypothesis. Only explicitly weak
+        # context candidates may be set aside when another has image support.
+        eligible = [c for c in visual_candidates if not strong or c["entity_id"] not in weak]
+        meta["context_candidates"] = [
+            c for c in visual_candidates if strong and c["entity_id"] in weak
+        ]
+        visual_target = self.catalog.most_specific({c["entity_id"] for c in eligible})
         compatible = visual_target and any(
             c["entity_id"] == visual_target
             or c["entity_id"] in self.catalog.ancestors(visual_target)
@@ -393,7 +453,7 @@ class AccuracyContext:
                     if s.basis == "readable_name"
                     and any(
                         c["entity_id"] == visual_target
-                        and normalized_text(c["name"]) == normalized_text(s.name)
+                        and self.catalog.same_name(c["name"], s.name)
                         for c in visual_candidates
                     )
                 ),
@@ -412,8 +472,7 @@ class AccuracyContext:
                     for s in findings.candidate_support
                     if self.catalog.resolve(s.name) == target
                     or any(
-                        c["entity_id"] == target
-                        and normalized_text(c["name"]) == normalized_text(s.name)
+                        c["entity_id"] == target and self.catalog.same_name(c["name"], s.name)
                         for c in visual_candidates
                     )
                 ),
@@ -508,6 +567,7 @@ class AccuracyContext:
                     self.visual_readability,
                 ) = saved
                 meta["disambiguation_error"] = type(error).__name__
+                meta["disambiguation_failure"] = failure_info(error)
                 meta["disambiguation_rounds"] = self.disambiguation_rounds
         text = "\n".join(e["text"] for e in self.evidence if e["kind"] in {"visual", "ocr"})
         return text or "Không đủ chi tiết thị giác để mô tả chắc chắn.", meta
@@ -559,6 +619,7 @@ class AccuracyContext:
             "claim_policy": self.policy.claim_policy.model_dump(),
             "candidate_support": self.candidate_support,
             "recognition_policy": self.policy.recognition.model_dump(),
+            "given_inferences": list(self.given_answers.values()),
             "unsupported_slot_ids": sorted(self.unsupported_slots),
         }
         if self.policy.perception.concise_claims:
@@ -586,8 +647,23 @@ class AccuracyContext:
             )
             try:
                 reviewed = EvidenceReview.model_validate(safe_extract_json(raw))
-                contract_errors = validate_review_contract(reviewed, self.slots)
                 proposed = reviewed.model_dump(mode="json")
+                if self.given_answers:
+                    # A bounded backend rule proves only the conditional relation,
+                    # independently of the model's verdict or image recognition.
+                    data = reviewed.model_dump(mode="json")
+                    data["claims"] = [
+                        *self.given_answers.values(),
+                        *[c for c in data["claims"] if c["slot_id"] not in self.given_answers],
+                    ]
+                    data["slot_assessments"] = [
+                        {"slot_id": s["slot_id"], "status": "complete", "missing_information": []}
+                        if s["slot_id"] in self.given_answers
+                        else s
+                        for s in data["slot_assessments"]
+                    ]
+                    reviewed = EvidenceReview.model_validate(data)
+                contract_errors = validate_review_contract(reviewed, self.slots)
             except (ValueError, TypeError):
                 contract_errors, proposed = ["review_schema_invalid"], None
             attempts.append(
@@ -606,6 +682,8 @@ class AccuracyContext:
                 "instruction": "Trả lại JSON đầy đủ gồm claims, recognition, slot_assessments. Mọi slot phải được đánh giá đúng một lần. Slot kiến thức/visual chỉ complete khi có claim supported trả lời đúng slot và dẫn bằng chứng. Nếu chưa đủ nguồn, trả claim insufficient cùng assessment unanswered/partial; không tạo dữ kiện hoặc quotation để vượt kiểm tra. recognition.explanation không thay thế claim trả lời câu hỏi.",
             }
         meta["review_diagnostics"] = self.review_diagnostics
+        if self.given_answers:
+            self.review_diagnostics["conditional_inferences"] = list(self.given_answers.values())
         subject = self.question_subject or (
             self.candidates[0] if self.identity_resolved and self.candidates else None
         )
@@ -656,10 +734,16 @@ class AccuracyContext:
             c
             for c in self.claims
             if c["verdict"] == "supported"
-            and not (self.policy.recognition.enabled and c["kind"] == "identity")
+            and not (
+                self.policy.recognition.enabled
+                and c["kind"] == "identity"
+                and any(
+                    s["slot_id"] == c["slot_id"] and recognition_answers_slot(s) for s in self.slots
+                )
+            )
             and c["slot_id"] not in self.unsupported_slots
         ]
-        identity_slots = {s["slot_id"] for s in self.slots if s["evidence_type"] == "identity"}
+        identity_slots = {s["slot_id"] for s in self.slots if recognition_answers_slot(s)}
         identity_answer = recognition_sentence(self.recognition) if identity_slots else None
         identity_covered = bool(identity_answer) and (
             not requires_certainty(query, self.policy.questions)
@@ -675,6 +759,15 @@ class AccuracyContext:
             identity_covered=identity_covered,
             readability=self.visual_readability,
         )
+        if nearest_scope_missing(self.relation_question(query), self.policy.questions):
+            from core.questions import is_nearest_query
+
+            for result in self.slot_results:
+                if is_nearest_query(result["question"], self.policy.questions):
+                    result["status"] = "unanswered"
+                    result["reason_codes"] = list(
+                        dict.fromkeys([*result["reason_codes"], "nearest_scope_required"])
+                    )
         covered = {s["slot_id"] for s in self.slot_results if s["status"] == "answered"}
         missing = [s for s in self.slots if s["slot_id"] not in covered]
         actionable_missing = [s for s in missing if s["slot_id"] not in self.unsupported_slots]
@@ -827,12 +920,18 @@ class AccuracyContext:
             "Quotation phải trực tiếp chứng minh QUAN HỆ được hỏi: quốc tịch của người/nguồn gốc nhân vật không chứng minh địa danh thuộc quốc gia nào. Với câu hỏi quốc gia, trích câu định vị hành chính đúng chủ thể và quốc gia; không trích đoạn chỉ nhắc người cách mạng Việt Nam. Với 'gần nhất', phải có phạm vi so sánh và dữ kiện chứng minh thứ tự khoảng cách rồi mới xác định loại hình địa điểm đó. Danh sách rừng/bãi bồi/cảnh quan quanh đó không trả lời được điều kiện gần nhất. Thiếu phạm vi hoặc khoảng cách thì assessment unanswered/partial, không complete. "
             "Claim visual và identity bắt buộc trỏ ít nhất một evidence visual/OCR thực sự hỗ trợ; chỉ có source evidence không xác nhận được danh tính trong ảnh. "
             "Lịch sử, diễn giải, thành phần vật liệu, loại gỗ/đá/hợp kim và niên đại cần source evidence cùng quotation nguyên văn. "
+            "Slot hỏi tỉnh/quốc gia/xếp hạng là câu hỏi quan hệ, không được dùng claim identity hoặc tên nhận diện thay đáp án. "
+            "given_inferences là suy luận có điều kiện do backend đối chiếu hai tiền đề tường minh trong query; giữ nguyên chữ 'Theo các dữ kiện trong câu hỏi', evidence kind=premise không phải nguồn lịch sử hay xác nhận ảnh. Không mở rộng kết luận ngoài tiền đề. "
             "Nguồn phải nói về đúng công trình và đúng sự kiện; không dùng năm của công trình khác, không gộp khởi dựng/tái dựng/trùng tu. "
             "Chỉ gắn source ID thực sự dùng; mỗi source đã gắn cần quotation tương ứng, không liệt kê mọi nguồn sẵn có. "
             "Trả lời đúng slot, không thêm sự kiện đặt tên/lễ hội nếu chỉ hỏi khởi dựng/trùng tu. Phân biệt truyền thuyết/giai thoại với ghi chép lịch sử và giữ nguyên mức bất định của nguồn. "
             "Nếu câu hỏi dùng 'có thể là', giữ mức nhận diện giả định dựa trên đặc điểm cụ thể; không tự đổi thành yêu cầu khẳng định tuyệt đối và không buộc supported khi thiếu bằng chứng. "
             "Đánh giá recognition riêng với claims: chọn probable nếu ứng viên thống nhất và có tổ hợp đặc điểm ảnh phân biệt được, kèm entity_id và evidence_ids từ candidate_support. Không cần đọc biển tên Quốc ngữ/OCR để nhận diện probable. generic_appearance, chỉ tên agent hoặc lời người dùng không đủ. Chỉ recognized khi thực sự có cơ sở mạnh xác định; hệ thống có thể giới hạn còn probable. Không dùng trạng thái probable để khẳng định lịch sử của ảnh tuyệt đối. Khi chưa thể xác nhận tuyệt đối nhưng có cơ sở nhận diện khả năng, không đồng nhất với unrecognized. Giữ nguyên câu hỏi gốc, không để slot viết lại nâng yêu cầu chắc chắn. user_context là gợi ý chưa được kiểm chứng, không là đáp án chuẩn. "
             "Quan sát ảnh chỉ mô tả hình dáng, màu sắc, vị trí; không suy đồng, gỗ lim, đá vôi từ ảnh. "
+            "Ngoại lệ suy luận công dụng cảnh hiện tại: chỉ dùng kind=visual_inference khi câu hỏi hỏi công dụng có thể có, "
+            "có visual evidence mô tả vạch sân và quotation nguyên văn observation đó. "
+            "Giữ text có điều kiện: 'Khu vực này có thể được sử dụng cho các hoạt động thể thao hoặc vui chơi.' "
+            "Không suy môn thể thao cụ thể, sự kiện quá khứ, niên đại, vật liệu hay công dụng lịch sử theo ngoại lệ này. "
             "Dùng risk_tags specific_material/historical_date/han_nom_reading khi có các thuộc tính đó, kể cả claim bị thiếu bằng chứng. "
             "Một ID visual evidence không chứng minh mọi từ trong observation; tự đối chiếu trực tiếp ảnh. "
             "Không thể quan sát là not_assessable; thiếu căn cứ là insufficient; không tự coi là contradicted. "
@@ -844,6 +943,17 @@ class AccuracyContext:
             )
             + f"Tối đa {self.policy.max_claims} claims, explanation ngắn khi cần, chỉ trích phần nguồn đủ chứng minh."
             + (CONCISE_INSTRUCTIONS if self.policy.perception.concise_claims else "")
+            + (
+                "\nHợp đồng benchmark v2: text của claim vẫn là khẳng định đầy đủ, độc lập để kiểm chứng. "
+                "Với slot màu, số lượng hoặc đọc tên thuần đơn, có thể thêm answer_text là chính giá trị "
+                "trích nguyên văn từ text, không thêm thông tin. Ví dụ text='Cổng có màu vàng.' và answer_text='vàng'. "
+                "Giữ nguyên điều kiện, mức bất định, đơn vị và mọi ý được hỏi. Với mô tả, giải thích, so sánh, "
+                "liệt kê hoặc câu nhiều ý, dùng câu đầy đủ; không ép đáp án thành từ đơn, không lặp lại câu hỏi. "
+                "Không điền đáp án cho claim thiếu bằng chứng. Không được đoán để tránh unanswered."
+                if self.llm.config.benchmark_answer.enabled
+                and self.llm.config.benchmark_answer.mode == "grounded"
+                else ""
+            )
         )
 
     def result_fields(self):
@@ -874,7 +984,37 @@ class AccuracyContext:
         self.slots = atomic_slots(
             previous.requested_slots, self.relation_question(previous.query), self.policy.questions
         )
+        if self.policy.questions.enforce_slot_intent:
+            self.slots = normalize_slot_intents(self.slots, previous.query)
         self.evidence = list(previous.evidence)
+        if (
+            self.policy.questions.allow_explicit_premise_inference
+            and len(self.slots) == 1
+            and self.slots[0]["evidence_type"] in {"historical", "mixed"}
+            and (
+                inference := location_premise_inference(previous.query, self.policy.entity_catalog)
+            )
+            and inference_answers_slot(inference, self.slots[0])
+        ):
+            premise = next(
+                (
+                    e
+                    for e in self.evidence
+                    if e["kind"] == "premise" and e["text"] == previous.query
+                ),
+                None,
+            )
+            if premise:
+                self.given_answers[self.slots[0]["slot_id"]] = {
+                    "slot_id": self.slots[0]["slot_id"],
+                    "text": inference["conclusion"],
+                    "kind": "interpretation",
+                    "verdict": "supported",
+                    "evidence_ids": [premise["evidence_id"]],
+                    "quotations": [
+                        {"evidence_id": premise["evidence_id"], "quote": previous.query}
+                    ],
+                }
         self.candidates = list(previous.candidates)
         self.quality = dict(previous.image_quality)
         self.tools.regions = list(previous.regions)

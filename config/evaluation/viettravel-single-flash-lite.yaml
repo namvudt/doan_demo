@@ -1,0 +1,7 @@
+extends: viettravel-single-flash.yaml
+providers:
+  gemini:
+    model: gemini-3.5-flash-lite
+roles:
+  visual:
+    model: gemini-3.5-flash-lite

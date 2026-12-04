@@ -1,0 +1,867 @@
+{
+  "report_date": "2026-11-30",
+  "dataset_revision": "75d72d93f12f40756e5dfa0775236d3d78483fa4",
+  "scope": "16 distinct image filenames with 18 distinct questions, accumulated across old and new workflow versions; latest completed live record per question, including one explicitly linked review-only record.",
+  "image_count": 16,
+  "unique_question_count": 18,
+  "completed_checkpoint_records": 36,
+  "additional_review_records": 1,
+  "total_live_records_including_review": 37,
+  "total_provider_requests_reported": 157,
+  "provider_event_details_count": 143,
+  "provider_requests_without_event_details": 14,
+  "observed_provider_event_http_codes": {
+    "504": 5,
+    "503": 3
+  },
+  "http429_events_observed": 0,
+  "models_in_recorded_calls": {
+    "gemini-3.5-flash": 154
+  },
+  "all_records": {
+    "records": 37,
+    "answer_statuses": {
+      "answered": 19,
+      "verification_unavailable": 4,
+      "needs_clarification": 10,
+      "partial": 1,
+      "insufficient_evidence": 3
+    },
+    "sum_processing_seconds": 5062.2460000000365,
+    "mean_processing_seconds": 136.81745945946045,
+    "median_processing_seconds": 133.70299999999406,
+    "tokens_with_usage": 562273,
+    "logical_model_calls": 154,
+    "cases_with_agent_errors": 6,
+    "agent_errors_count": 6
+  },
+  "checkpoint_records_only": {
+    "records": 36,
+    "answer_statuses": {
+      "answered": 18,
+      "verification_unavailable": 4,
+      "needs_clarification": 10,
+      "partial": 1,
+      "insufficient_evidence": 3
+    },
+    "sum_processing_seconds": 5051.918000000042,
+    "mean_processing_seconds": 140.33105555555673,
+    "median_processing_seconds": 134.14049999999406,
+    "tokens_with_usage": 554526,
+    "logical_model_calls": 153,
+    "cases_with_agent_errors": 6,
+    "agent_errors_count": 6
+  },
+  "latest_records": {
+    "records": 18,
+    "answer_statuses": {
+      "answered": 12,
+      "needs_clarification": 4,
+      "partial": 1,
+      "insufficient_evidence": 1
+    },
+    "sum_processing_seconds": 2544.749000000026,
+    "mean_processing_seconds": 141.3749444444459,
+    "median_processing_seconds": 138.5084999999981,
+    "tokens_with_usage": 276993,
+    "logical_model_calls": 77,
+    "cases_with_agent_errors": 1,
+    "agent_errors_count": 1
+  },
+  "latest_checkpoint_records_excluding_review": {
+    "records": 18,
+    "answer_statuses": {
+      "answered": 11,
+      "needs_clarification": 4,
+      "partial": 1,
+      "insufficient_evidence": 2
+    },
+    "sum_processing_seconds": 2666.5610000000315,
+    "mean_processing_seconds": 148.14227777777953,
+    "median_processing_seconds": 138.5084999999981,
+    "tokens_with_usage": 289871,
+    "logical_model_calls": 81,
+    "cases_with_agent_errors": 1,
+    "agent_errors_count": 1
+  },
+  "latest_full_run_latency": {
+    "case_count": 17,
+    "mean_seconds": 149.08358823529602,
+    "median_seconds": 141.32900000000154
+  },
+  "latest_source_groups": {
+    "kg_generated": 4,
+    "original": 10,
+    "graph_generated": 4
+  },
+  "latest_split_counts": {
+    "validation": 9,
+    "test": 9
+  },
+  "images": [
+    {
+      "image": "VN_001137.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "kg_Q1320095_VN_001137_2"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_002074.jpg",
+      "question_count": 2,
+      "case_ids": [
+        "VN_002074_q3",
+        "VN_002074_q4"
+      ],
+      "answer_statuses": {
+        "answered": 2
+      }
+    },
+    {
+      "image": "VN_002252.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "VN_002252_q5"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_002260.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "VN_002260_q2"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_002506.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "kg_Q10800919_VN_002506_3"
+      ],
+      "answer_statuses": {
+        "partial": 1
+      }
+    },
+    {
+      "image": "VN_002896.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "graph_Q586985_VN_002896_3"
+      ],
+      "answer_statuses": {
+        "needs_clarification": 1
+      }
+    },
+    {
+      "image": "VN_003258.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "VN_003258_q2"
+      ],
+      "answer_statuses": {
+        "insufficient_evidence": 1
+      }
+    },
+    {
+      "image": "VN_003300.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "kg_Q10825643_VN_003300_4"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_003358.jpg",
+      "question_count": 2,
+      "case_ids": [
+        "VN_003358_q3",
+        "VN_003358_q4"
+      ],
+      "answer_statuses": {
+        "answered": 1,
+        "needs_clarification": 1
+      }
+    },
+    {
+      "image": "VN_003555.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "VN_003555_q1"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_003784.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "graph_Q125333_VN_003784_3"
+      ],
+      "answer_statuses": {
+        "needs_clarification": 1
+      }
+    },
+    {
+      "image": "VN_004399.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "VN_004399_q2"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_004794.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "graph_Q6941045_VN_004794_1"
+      ],
+      "answer_statuses": {
+        "needs_clarification": 1
+      }
+    },
+    {
+      "image": "VN_005423.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "VN_005423_q2"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_005454.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "kg_Q10748819_VN_005454_4"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    },
+    {
+      "image": "VN_005798.jpg",
+      "question_count": 1,
+      "case_ids": [
+        "graph_Q1091048_VN_005798_2"
+      ],
+      "answer_statuses": {
+        "answered": 1
+      }
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "kg_Q1320095_VN_001137_2",
+      "image": "VN_001137.jpg",
+      "question": "Lý Sơn trong ảnh thuộc quốc gia nào?",
+      "upstream_reference": "Việt Nam.",
+      "dataset_source": "kg_generated",
+      "upstream_split": "validation",
+      "attempt_count": 3,
+      "selected_run_id": "911ff345-4747-4898-b733-1648de7686af",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-validation-relations-v3/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-27T10:17:00.780975+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Bức ảnh thể hiện vùng biển rộng với dải đất cùng các ngọn đồi nhấp nhô ở đường chân trời, phù hợp với góc nhìn địa hình đảo từ xa.\n\nTư liệu đối chiếu về Đảo Lý Sơn (chủ thể được nêu trong câu hỏi):\n- Lý Sơn là một đặc khu thuộc tỉnh Quảng Ngãi, Việt Nam. [wiki_d6913f5e47d3ee10]",
+      "duration_seconds": 134.57799999999406,
+      "tokens_with_usage": 19833,
+      "logical_calls": 5,
+      "agent_errors": [],
+      "recognition": {
+        "status": "unrecognized",
+        "name": null,
+        "gate_errors": [
+          "recognition_distinctive_basis_required"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_002074_q3",
+      "image": "VN_002074.jpg",
+      "question": "Ngôi chùa nổi bật trong hình tên là gì?",
+      "upstream_reference": "Chùa Trấn Quốc.",
+      "dataset_source": "original",
+      "upstream_split": "validation",
+      "attempt_count": 2,
+      "selected_run_id": "6f88e930-7a4c-48d4-977f-1a7f6a38fdf1",
+      "selected_artifact": "reports/evaluation/viettravel-adaptation-20261127/adapted.json",
+      "selected_record_time": "2026-11-27T02:03:02.849973+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "Công trình trong ảnh có thể là Chùa Trấn Quốc, dựa trên các đặc điểm nhìn thấy.",
+      "duration_seconds": 165.70300000000134,
+      "tokens_with_usage": 11569,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Chùa Trấn Quốc",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_002074_q4",
+      "image": "VN_002074.jpg",
+      "question": "Chùa Trấn Quốc là một trong những trung tâm tín ngưỡng chính của tôn giáo nào ở Việt Nam?",
+      "upstream_reference": "Phật giáo.",
+      "dataset_source": "original",
+      "upstream_split": "validation",
+      "attempt_count": 3,
+      "selected_run_id": "d4c6d735-bcf7-4ebd-a980-449c8d7a4fd8",
+      "selected_artifact": "reports/evaluation/viettravel-adaptation-20261127/citation-review.json",
+      "selected_record_time": "2026-11-27T02:11:02.501550+07:00",
+      "selected_run_kind": "review",
+      "answer_status": "answered",
+      "final_response": "\nNếu công trình là Chùa Trấn Quốc, các nguồn cho biết:\n- Chùa Trấn Quốc là một trong những trung tâm tín ngưỡng chính của Phật giáo ở Việt Nam. [wiki_b1a98ed6a3396df3]",
+      "duration_seconds": 10.327999999994063,
+      "tokens_with_usage": 7747,
+      "logical_calls": 1,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Chùa Trấn Quốc",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_002252_q5",
+      "image": "VN_002252.jpg",
+      "question": "Tòa nhà có kiến trúc mái cong truyền thống trong ảnh là loại công trình gì và vật thể bằng đồng lớn ở phía trước bên trái là gì?",
+      "upstream_reference": "Tòa nhà là một gác chuông (tháp chuông), và vật thể bằng đồng ở phía trước là một đỉnh hương.",
+      "dataset_source": "original",
+      "upstream_split": "test",
+      "attempt_count": 1,
+      "selected_run_id": "87f5364d-3757-496d-9d72-0c95b0e39768",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-test-small-v1/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-27T15:08:56.697178+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Công trình kiến trúc trong ảnh là lầu chuông (gác chuông) có mái ngói uốn cong và treo quả chuông lớn ở bên trong.\n- Vật thể đặt phía trước bên trái trên sân là một đỉnh hương (lư hương).",
+      "duration_seconds": 144.6869999999999,
+      "tokens_with_usage": 14148,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "ambiguous",
+        "name": null,
+        "gate_errors": [
+          "recognition_candidate_unresolved"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_002260_q2",
+      "image": "VN_002260.jpg",
+      "question": "Mặt tiền nhà thờ có bao nhiêu cánh cửa ra vào chính có vòm?",
+      "upstream_reference": "Ba",
+      "dataset_source": "original",
+      "upstream_split": "test",
+      "attempt_count": 1,
+      "selected_run_id": "b140d5c1-cc2c-463f-8004-9e7d3519bc51",
+      "selected_artifact": "reports/evaluation/viettravel-smoke-20261116/predictions.json",
+      "selected_record_time": "2026-11-16T16:03:06.657016+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Mặt tiền nhà thờ có 3 lối cửa ra vào chính dạng vòm.",
+      "duration_seconds": 154.45300000000134,
+      "tokens_with_usage": 13206,
+      "logical_calls": 5,
+      "agent_errors": [],
+      "recognition": {
+        "status": "ambiguous",
+        "name": null,
+        "gate_errors": [
+          "recognition_candidate_unresolved"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "kg_Q10800919_VN_002506_3",
+      "image": "VN_002506.jpg",
+      "question": "Nhà tù Sơn La nằm ở Sơn La, và Sơn La thuộc quốc gia nào?",
+      "upstream_reference": "Việt Nam.",
+      "dataset_source": "kg_generated",
+      "upstream_split": "validation",
+      "attempt_count": 3,
+      "selected_run_id": "b11dcb3e-3d69-41fb-87b9-0d132a689d1f",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-validation-relations-v3/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-27T10:21:03.472484+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "partial",
+      "final_response": "Công trình trong ảnh có thể là Nhà tù Sơn La, dựa trên các đặc điểm nhìn thấy.\n\nChưa đủ căn cứ cho: Sơn La thuộc quốc gia nào?",
+      "duration_seconds": 222.23399999999674,
+      "tokens_with_usage": 21114,
+      "logical_calls": 6,
+      "agent_errors": [
+        {
+          "node": "knowledge",
+          "error_type": "RuntimeError",
+          "error_code": "provider_unavailable",
+          "error_category": "technical",
+          "retryable": true,
+          "provider_status_code": 504
+        }
+      ],
+      "recognition": {
+        "status": "probable",
+        "name": "Nhà tù Sơn La",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "graph_Q586985_VN_002896_3",
+      "image": "VN_002896.jpg",
+      "question": "Trong số các địa điểm được biết đến, nơi nào ở gần địa danh này nhất?",
+      "upstream_reference": "Cù Lao Ma, cách khoảng 16.45 km.",
+      "dataset_source": "graph_generated",
+      "upstream_split": "test",
+      "attempt_count": 2,
+      "selected_run_id": "95a4095d-d278-448b-a74f-6b586e7290d5",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-system-regression-v2/shards/0001/predictions.json",
+      "selected_record_time": "2026-11-30T12:24:02.167904+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "needs_clarification",
+      "final_response": "Công trình trong ảnh có thể là Vườn quốc gia Tràm Chim, dựa trên các đặc điểm nhìn thấy.\n- Hình ảnh thể hiện cánh đồng cỏ ngập nước, đầm lầy với đàn chim màu trắng đang bay và đậu.\n\nChưa đủ căn cứ cho: Trong số các địa điểm nổi tiếng lân cận, nơi nào nằm gần địa danh này nhất?\n\nBạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+      "duration_seconds": 135.68799999999464,
+      "tokens_with_usage": 14232,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Vườn quốc gia Tràm Chim",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_003258_q2",
+      "image": "VN_003258.jpg",
+      "question": "Trong hình có bao nhiêu cột cờ?",
+      "upstream_reference": "Một",
+      "dataset_source": "original",
+      "upstream_split": "validation",
+      "attempt_count": 2,
+      "selected_run_id": "ef6e06de-366b-4c59-b5e8-9b9db27f1273",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-validation-small-v2/shards/0001/predictions.json",
+      "selected_record_time": "2026-11-27T10:00:09.362131+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "insufficient_evidence",
+      "final_response": "\nChưa đủ căn cứ cho: Có bao nhiêu cột cờ trong bức ảnh?",
+      "duration_seconds": 209.32800000000861,
+      "tokens_with_usage": 13813,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "ambiguous",
+        "name": null,
+        "gate_errors": [
+          "recognition_candidate_unresolved",
+          "recognition_observations_insufficient"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "kg_Q10825643_VN_003300_4",
+      "image": "VN_003300.jpg",
+      "question": "Hình ảnh cho thấy một thác nước; theo mô tả “Thác tại Đà Lạt”, địa danh này là gì?",
+      "upstream_reference": "Thác Datanla",
+      "dataset_source": "kg_generated",
+      "upstream_split": "test",
+      "attempt_count": 1,
+      "selected_run_id": "7bb9e59c-555f-45a2-8d74-8ce3314573ab",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-test-small-v1/shards/0001/predictions.json",
+      "selected_record_time": "2026-11-27T15:19:52.236509+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "Công trình trong ảnh có thể là Thác Datanla, dựa trên các đặc điểm nhìn thấy.",
+      "duration_seconds": 109.59400000000005,
+      "tokens_with_usage": 13087,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Thác Datanla",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_003358_q3",
+      "image": "VN_003358.jpg",
+      "question": "Ngọn tháp màu đỏ trong ảnh thuộc ngôi chùa nào?",
+      "upstream_reference": "Chùa Trấn Quốc.",
+      "dataset_source": "original",
+      "upstream_split": "test",
+      "attempt_count": 1,
+      "selected_run_id": "add7a23c-b162-4b5e-9419-f996b477e8a2",
+      "selected_artifact": "reports/evaluation/viettravel-smoke-20261116/predictions.json",
+      "selected_record_time": "2026-11-16T15:59:31.684320+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "Công trình trong ảnh có thể là Chùa Trấn Quốc, dựa trên các đặc điểm nhìn thấy.\n- Trong ảnh có một ngọn tháp màu đỏ cao nhiều tầng với các ô vòm chứa tượng màu trắng ở mỗi tầng.\n- Phía trước ngọn tháp là ao nước có các lá sen nổi trên mặt nước.\n- Hàng cây cau cao nằm dọc theo đường đi ven hồ.",
+      "duration_seconds": 110.25,
+      "tokens_with_usage": 12541,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Chùa Trấn Quốc",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_003358_q4",
+      "image": "VN_003358.jpg",
+      "question": "Ngôi chùa Chấn Quốc trong ảnh được biết đến với ý nghĩa văn hóa và lịch sử nổi bật nào?",
+      "upstream_reference": "Đây là một trong những ngôi chùa cổ nhất ở Hà Nội và là trung tâm Phật giáo quan trọng của thủ đô.",
+      "dataset_source": "original",
+      "upstream_split": "test",
+      "attempt_count": 1,
+      "selected_run_id": "5d515d8c-547a-4608-8abf-49519053206a",
+      "selected_artifact": "reports/evaluation/viettravel-smoke-20261116/predictions.json",
+      "selected_record_time": "2026-11-16T16:06:28.412425+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "needs_clarification",
+      "final_response": "\nNếu công trình là Chùa Trấn Quốc, các nguồn cho biết:\n- Văn bia khắc năm 1815 của Tiến sĩ Phạm Quý Thích ghi nhận việc tu sửa chùa Trấn Quốc diễn ra từ năm 1813 đến năm 1815 sau thời gian dài bị đổ nát. [wiki_d17823d3ef7c0ae1]\n- Phía sau chùa Trấn Quốc còn lưu giữ một số mộ tháp cổ từ thế kỷ 18 mang niên hiệu Vĩnh Hựu và Cảnh Hưng. [wiki_d17823d3ef7c0ae1]\n- Sự đối xứng giữa Bảo tháp lục độ đài sen và cây bồ đề mang ý nghĩa triết lý Phật giáo về bản thể và hiện tượng của các pháp. [wiki_d17823d3ef7c0ae1]\n- Chùa Trấn Quốc cùng với chùa Kim Liên và đền Quán Thánh đóng góp vào sự hài hòa kiến trúc cảnh quan và văn hóa tín ngưỡng cho vùng phía Tây Bắc Hà Nội. [wiki_a42ee8d41eee0993]\n\nChưa đủ căn cứ cho: Di tích trong ảnh có phải là Chùa Trấn Quốc tại Hà Nội không?; Chùa Trấn Quốc có những ý nghĩa lịch sử và văn hóa nổi bật nào?\n\nBạn có thể gửi ảnh gần hơn, rõ vùng cần hỏi và tránh chói sáng không?",
+      "duration_seconds": 141.32900000000154,
+      "tokens_with_usage": 23443,
+      "logical_calls": 5,
+      "agent_errors": [],
+      "recognition": {
+        "status": "unrecognized",
+        "name": null,
+        "gate_errors": [
+          "recognition_image_unreadable"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_003555_q1",
+      "image": "VN_003555.jpg",
+      "question": "Tòa nhà chính trong hình có màu gì?",
+      "upstream_reference": "Trắng",
+      "dataset_source": "original",
+      "upstream_split": "test",
+      "attempt_count": 3,
+      "selected_run_id": "21d003ae-79ff-45c3-8330-3a97933fcc36",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-system-regression-v3/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-30T12:54:31.006821+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Tòa nhà chính trong hình có tường màu trắng.",
+      "duration_seconds": 102.92200000002049,
+      "tokens_with_usage": 11350,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Bảo tàng Dân tộc học Việt Nam",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "graph_Q125333_VN_003784_3",
+      "image": "VN_003784.jpg",
+      "question": "Nơi gần địa danh trong ảnh nhất thuộc dạng địa hình hay điểm đến nào?",
+      "upstream_reference": "Đó là Hòn Dồi Mồi, thuộc loại hình đảo.",
+      "dataset_source": "graph_generated",
+      "upstream_split": "validation",
+      "attempt_count": 3,
+      "selected_run_id": "ad470c4d-1b88-4462-91b6-fefeee07cad5",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-validation-relations-v3/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-27T10:24:33.606562+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "needs_clarification",
+      "final_response": "\nChưa đủ căn cứ cho: Địa danh hoặc công trình xuất hiện trong ảnh là gì?; Nơi gần nhất với địa danh trong ảnh thuộc dạng địa hình hay điểm đến nào?\n\nBạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+      "duration_seconds": 189.75,
+      "tokens_with_usage": 27854,
+      "logical_calls": 6,
+      "agent_errors": [],
+      "recognition": {
+        "status": "ambiguous",
+        "name": null,
+        "gate_errors": [
+          "recognition_candidate_unresolved"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_004399_q2",
+      "image": "VN_004399.jpg",
+      "question": "Có bao nhiêu tháp chuông chính của nhà thờ có thể thấy rõ trong hình?",
+      "upstream_reference": "Hai",
+      "dataset_source": "original",
+      "upstream_split": "validation",
+      "attempt_count": 2,
+      "selected_run_id": "74a98ffe-e2d4-4958-8191-2567ee925b9d",
+      "selected_artifact": "reports/evaluation/viettravel-adaptation-20261127/adapted.json",
+      "selected_record_time": "2026-11-27T02:05:07.900761+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Có 2 tháp chuông chính của nhà thờ có thể thấy rõ trong hình.",
+      "duration_seconds": 104.64100000000326,
+      "tokens_with_usage": 12315,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Nhà thờ Lớn Hà Nội",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "graph_Q6941045_VN_004794_1",
+      "image": "VN_004794.jpg",
+      "question": "Trong số các điểm đến được liệt kê, nơi nào ở gần công trình trong ảnh nhất?",
+      "upstream_reference": "Đền thờ vua Hùng, cách khoảng 0.33 km.",
+      "dataset_source": "graph_generated",
+      "upstream_split": "test",
+      "attempt_count": 3,
+      "selected_run_id": "eeba6bd6-9be2-4091-ae87-7b7042ba5d5e",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-system-regression-v3/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-30T12:57:15.103886+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "needs_clarification",
+      "final_response": "Công trình trong ảnh có thể là Bảo tàng Lịch sử Thành phố Hồ Chí Minh, dựa trên các đặc điểm nhìn thấy.\n- Công trình trong ảnh có kiến trúc mái ngói màu xanh lá và đỏ, cột vuông sáng màu, có bậc thềm và lối đi dành cho người khuyết tật phía trước.\n- Trên tường công trình có bảng sơ đồ ghi chữ BẢNG HƯỚNG DẪN THAM QUAN / DIRECTION OF THE VISIT.\n\nChưa đủ căn cứ cho: Trong số các điểm đến được liệt kê, nơi nào nằm gần công trình này nhất?\n\nBạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+      "duration_seconds": 142.78099999998813,
+      "tokens_with_usage": 15187,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Bảo tàng Lịch sử Thành phố Hồ Chí Minh",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "VN_005423_q2",
+      "image": "VN_005423.jpg",
+      "question": "Có bao nhiêu cột cổng chính trong ảnh?",
+      "upstream_reference": "Hai",
+      "dataset_source": "original",
+      "upstream_split": "validation",
+      "attempt_count": 2,
+      "selected_run_id": "30ae44fa-31ad-48bf-80cb-ebf7c4d337d1",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-validation-small-v2/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-27T09:56:16.458199+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Trong ảnh có 2 cột cổng chính ở lối vào.",
+      "duration_seconds": 98.40600000000268,
+      "tokens_with_usage": 12141,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "ambiguous",
+        "name": null,
+        "gate_errors": [
+          "recognition_candidate_unresolved"
+        ]
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "kg_Q10748819_VN_005454_4",
+      "image": "VN_005454.jpg",
+      "question": "Từ việc Chợ Đà Lạt nằm ở Đà Lạt và Đà Lạt nằm trong Lâm Đồng, có thể suy ra Chợ Đà Lạt thuộc tỉnh nào?",
+      "upstream_reference": "Lâm Đồng.",
+      "dataset_source": "kg_generated",
+      "upstream_split": "test",
+      "attempt_count": 2,
+      "selected_run_id": "ab22c05a-4380-4008-90de-f6be0930546d",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-system-regression-v2/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-30T12:16:37.923774+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "- Theo các dữ kiện trong câu hỏi, Chợ Đà Lạt thuộc tỉnh Lâm Đồng.",
+      "duration_seconds": 236.76500000001397,
+      "tokens_with_usage": 12862,
+      "logical_calls": 4,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Chợ Đà Lạt",
+        "gate_errors": []
+      },
+      "assessment": "system_status_only_not_a_human_correctness_verdict"
+    },
+    {
+      "case_id": "graph_Q1091048_VN_005798_2",
+      "image": "VN_005798.jpg",
+      "question": "Nơi này hiện được xếp vào hạng di tích nào?",
+      "upstream_reference": "Di tích quốc gia đặc biệt.",
+      "dataset_source": "graph_generated",
+      "upstream_split": "validation",
+      "attempt_count": 2,
+      "selected_run_id": "1f6abd9b-a88c-4d69-8a92-c09c52c31bb3",
+      "selected_artifact": "reports/evaluation/jobs/viettravel-validation-small-v2/shards/0000/predictions.json",
+      "selected_record_time": "2026-11-27T09:54:17.573745+07:00",
+      "selected_run_kind": "full",
+      "answer_status": "answered",
+      "final_response": "\nNếu công trình là Chùa Keo (Thái Bình), các nguồn cho biết:\n- Chùa Keo tại huyện Vũ Thư, tỉnh Thái Bình được xếp hạng là di tích quốc gia đặc biệt theo Quyết định số 1419/QĐ-TTg ngày 27 tháng 9 năm 2012. [wiki_d9d373e0d35dbedc]",
+      "duration_seconds": 131.31200000000536,
+      "tokens_with_usage": 20551,
+      "logical_calls": 5,
+      "agent_errors": [],
+      "recognition": {
+        "status": "probable",
+        "name": "Chùa Keo (Thái Bình)",
+        "gate_errors": []
+      },
+      "assessment": "wrong_image_entity_despite_answered_status"
+    }
+  ],
+  "execution_groups": [
+    {
+      "execution": "viettravel-system-regression-v2",
+      "prediction_file": "reports/evaluation/jobs/viettravel-system-regression-v2/shards/0000/predictions.json",
+      "prediction_sha256": "bfa33405c5686c9dcdfe2ab89da47f6ea49f00dcb92f453301d95f5439fa39d4",
+      "case_attempts": 2,
+      "provider_calls": 5,
+      "reported_tokens": 12862
+    },
+    {
+      "execution": "viettravel-system-regression-v2",
+      "prediction_file": "reports/evaluation/jobs/viettravel-system-regression-v2/shards/0001/predictions.json",
+      "prediction_sha256": "93798da7a22591c093db0eab2700776d71558d4dcbc84090b1fe8f1653ddadbf",
+      "case_attempts": 2,
+      "provider_calls": 9,
+      "reported_tokens": 29069
+    },
+    {
+      "execution": "viettravel-system-regression-v3",
+      "prediction_file": "reports/evaluation/jobs/viettravel-system-regression-v3/shards/0000/predictions.json",
+      "prediction_sha256": "79a4237554c95417c41c01360dc99275e5dfefecbb8a3136617ae89c5a9854d3",
+      "case_attempts": 2,
+      "provider_calls": 8,
+      "reported_tokens": 26537
+    },
+    {
+      "execution": "viettravel-test-small-v1",
+      "prediction_file": "reports/evaluation/jobs/viettravel-test-small-v1/shards/0000/predictions.json",
+      "prediction_sha256": "1e91f314b2f585cc505c20769bc597504f99eb140b3f023d4990c3d20b05e075",
+      "case_attempts": 3,
+      "provider_calls": 10,
+      "reported_tokens": 30556
+    },
+    {
+      "execution": "viettravel-test-small-v1",
+      "prediction_file": "reports/evaluation/jobs/viettravel-test-small-v1/shards/0001/predictions.json",
+      "prediction_sha256": "691fbd770c23110ad705b6a37b9e2c4ada3931070a370df2f2c2bcb80e066c6b",
+      "case_attempts": 3,
+      "provider_calls": 15,
+      "reported_tokens": 54551
+    },
+    {
+      "execution": "viettravel-validation-relations-v3",
+      "prediction_file": "reports/evaluation/jobs/viettravel-validation-relations-v3/shards/0000/predictions.json",
+      "prediction_sha256": "93deada98ef0a1f571875e5d49a3f7984f74c68d9ddf3b18fba0d4adf0b5ecf2",
+      "case_attempts": 3,
+      "provider_calls": 17,
+      "reported_tokens": 68801
+    },
+    {
+      "execution": "viettravel-validation-small-v1",
+      "prediction_file": "reports/evaluation/jobs/viettravel-validation-small-v1/shards/0000/predictions.json",
+      "prediction_sha256": "0ac78d62dcf363e4d58c1204a2d262768c97c1c9fd047e2b08383dfa04d5f892",
+      "case_attempts": 3,
+      "provider_calls": 15,
+      "reported_tokens": 50899
+    },
+    {
+      "execution": "viettravel-validation-small-v1",
+      "prediction_file": "reports/evaluation/jobs/viettravel-validation-small-v1/shards/0001/predictions.json",
+      "prediction_sha256": "d8d4bcefcf445b1e9f71ee1a62e29e30b26b7f6abaad6a0d30407d4ef260dd52",
+      "case_attempts": 3,
+      "provider_calls": 14,
+      "reported_tokens": 58998
+    },
+    {
+      "execution": "viettravel-validation-small-v2",
+      "prediction_file": "reports/evaluation/jobs/viettravel-validation-small-v2/shards/0000/predictions.json",
+      "prediction_sha256": "ecc08962b7d6252faf11d9ae1120760439529f4869216d6b24d9760482e86137",
+      "case_attempts": 3,
+      "provider_calls": 14,
+      "reported_tokens": 56398
+    },
+    {
+      "execution": "viettravel-validation-small-v2",
+      "prediction_file": "reports/evaluation/jobs/viettravel-validation-small-v2/shards/0001/predictions.json",
+      "prediction_sha256": "cca80b6df17d5aa871711f9182d7be33f57a339084df8d889ea8ddcd139b545c",
+      "case_attempts": 3,
+      "provider_calls": 15,
+      "reported_tokens": 61349
+    },
+    {
+      "execution": "viettravel-adaptation-20261127/adapted",
+      "prediction_file": "reports/evaluation/viettravel-adaptation-20261127/adapted.json",
+      "prediction_sha256": "0958413c12224e26a1343ec9465956a9b5fe1f2604b0500df389276008e771f8",
+      "case_attempts": 3,
+      "provider_calls": 14,
+      "reported_tokens": 44509
+    },
+    {
+      "execution": "viettravel-adaptation-20261127/baseline",
+      "prediction_file": "reports/evaluation/viettravel-adaptation-20261127/baseline.json",
+      "prediction_sha256": "100da5a6a5bb74de23c0d011683295a891b690fb83eaf9ff9a77e3b2c27f4ebc",
+      "case_attempts": 3,
+      "provider_calls": 6,
+      "reported_tokens": 10807
+    },
+    {
+      "execution": "viettravel-smoke-20261116/predictions",
+      "prediction_file": "reports/evaluation/viettravel-smoke-20261116/predictions.json",
+      "prediction_sha256": "29ee16111f57cb89bb792d24eba713f6f12240af09812a5dfdaa8dc9001224b7",
+      "case_attempts": 3,
+      "provider_calls": 14,
+      "reported_tokens": 49190
+    },
+    {
+      "execution": "viettravel-adaptation-20261127/citation-review",
+      "prediction_file": "reports/evaluation/viettravel-adaptation-20261127/citation-review.json",
+      "prediction_sha256": "69939c76ae764eca42a155cee0300b383906bddc4c2e2cedfeda7c06bbd10c0e",
+      "case_attempts": 1,
+      "provider_calls": 1,
+      "reported_tokens": 7747,
+      "kind": "review_only",
+      "parent_case_id": "VN_002074_q4"
+    }
+  ],
+  "limitations": [
+    "Sixteen means image filenames, not sixteen independent QA examples; two images have two questions each.",
+    "Latest results mix workflow versions, dates and a source-preserving review-only pass; not an independent evaluation of current code on sixteen new samples.",
+    "answered is model/system completion status, not verified historical correctness. At least one answered result identifies the wrong image entity (But Thap as Keo).",
+    "One latest partial answer still has a Knowledge504. Older failed attempts remain in historical totals.",
+    "Provider-event HTTP counts cover 143 detailed events; fourteen older requests have only checkpoint counts.",
+    "Sum of processing durations is not elapsed wall time for one job. Latest-only usage excludes discarded attempts and reused parent work; total recorded usage includes all listed attempts.",
+    "Unfinished diagnostic run, offline replays, unit tests, queued full benchmark and demo records are excluded. Usage missing from failed requests is not estimated."
+  ]
+}

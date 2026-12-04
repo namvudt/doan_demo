@@ -1,0 +1,6 @@
+campaign_id: viettravel-single-models-20261130
+preflight_report: reports/evaluation/viettravel-single-models-20261130-preflight.json
+# Run full Flash first, then full Flash-Lite. No multi-agent stage is launched.
+stages:
+  - config/evaluation/viettravel-single-flash-job.yaml
+  - config/evaluation/viettravel-single-flash-lite-job.yaml

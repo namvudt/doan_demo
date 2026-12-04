@@ -18,6 +18,12 @@ _context = ContextVar("operational_log_context", default={})
 _lock = threading.RLock()
 _active_config = None
 FIELDS = {
+    "image_transport_width",
+    "image_transport_height",
+    "response_model_version",
+    "image_transport_bytes",
+    "image_transport_mime",
+    "image_encode_seconds",
     "config_field",
     "tool",
     "call_id",

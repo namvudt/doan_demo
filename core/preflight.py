@@ -22,6 +22,9 @@ class PreflightFailed(RuntimeError):
     def __init__(self, report):
         self.report = report
         self.failures = [r for r in report["roles"] if not r["ready"]]
+        # A paced probe can pause the other role checks. Keep the original
+        # provider/configuration failure ahead of those secondary refusals.
+        self.failures.sort(key=lambda item: item["error_code"] == "internal_error")
         self.error_code = self.failures[0]["error_code"]
         super().__init__("Required model role is unavailable")
 
@@ -33,6 +36,18 @@ def ensure_ready(manager, roles=None, force=False):
     return report
 
 
+def probe_model_metadata(manager, provider, model, credential, *, timeout=None):
+    """Perform one metadata request; evaluation supplies pacing around this call."""
+    client = manager._client(provider, model, credential)
+    timeout = manager.config.preflight_timeout_seconds if timeout is None else timeout
+    if provider == "gemini":
+        client.models.get(model=model, config={"http_options": {"timeout": int(timeout * 1000)}})
+    else:
+        models = client.models.list(timeout=timeout)
+        if model not in {item.id for item in models.data}:
+            raise LookupError("Configured model is not listed")
+
+
 def check_roles(manager, roles, force=False):
     roles = list(dict.fromkeys(roles))
     if any(role not in manager.config.roles for role in roles):
@@ -40,7 +55,7 @@ def check_roles(manager, roles, force=False):
 
     def check(role):
         provider, model, credential, _ = manager._binding(role, "gemini")
-        base = {"role": role, "provider": provider, "model": model}
+        base = {"role": role, "provider": provider, "model": model, "probe": "model_metadata"}
         pc = manager.config.providers[provider]
         endpoint = manager._credentials.get(pc.base_url_env or "", "")
         if not credential or provider == "gpu" and not endpoint:
@@ -71,21 +86,20 @@ def check_roles(manager, roles, force=False):
                 future = _pending[key] = Future()
         if not owner:
             try:
-                result = future.result(timeout=manager.config.preflight_timeout_seconds + 2)
+                wait_seconds = (
+                    max(0, manager.remaining_seconds())
+                    if hasattr(manager, "_preflight_probe")
+                    else manager.config.preflight_timeout_seconds + 2
+                )
+                result = future.result(timeout=wait_seconds)
             except TimeoutError as error:
                 result = {"ready": False, "checked_at": time.time(), **failure_info(error)}
             return {**base, **result, "cached": True}
         try:
-            client = manager._client(provider, model, credential)
-            timeout = manager.config.preflight_timeout_seconds
-            if provider == "gemini":
-                client.models.get(
-                    model=model, config={"http_options": {"timeout": int(timeout * 1000)}}
-                )
+            if hasattr(manager, "_preflight_probe"):
+                manager._preflight_probe(provider, model, credential)
             else:
-                models = client.models.list(timeout=timeout)
-                if model not in {item.id for item in models.data}:
-                    raise LookupError("Configured model is not listed")
+                probe_model_metadata(manager, provider, model, credential)
             result = {
                 "ready": True,
                 "checked_at": time.time(),
@@ -94,7 +108,10 @@ def check_roles(manager, roles, force=False):
                 "retryable": False,
             }
         except Exception as error:
-            result = {"ready": False, "checked_at": time.time(), **failure_info(error)}
+            result = {
+                "ready": False, "checked_at": time.time(),
+                **failure_info(error), "probe_error_type": type(error).__name__,
+            }
             if isinstance(error, LookupError):
                 result.update(error_code="model_not_found", error_category="configuration")
         with _lock:
@@ -103,8 +120,11 @@ def check_roles(manager, roles, force=False):
                 if result["ready"]
                 else min(15, manager.config.preflight_ttl_seconds)
             )
-            _cache[key] = (time.monotonic() + ttl, result)
-            _cache.move_to_end(key)
+            # Budget/cancellation/checkpoint refusals are local to this run and
+            # must not poison a different run's model metadata cache.
+            if result["ready"] or result.get("error_code") != "internal_error":
+                _cache[key] = (time.monotonic() + ttl, result)
+                _cache.move_to_end(key)
             while len(_cache) > 256:
                 _cache.popitem(last=False)
             future.set_result(result)

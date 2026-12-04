@@ -28,6 +28,27 @@ DEFAULT_SUBJECT_PATTERNS = (
 )
 
 
+def canonical_entity_name(name):
+    """Expand only the Vietnamese city abbreviation; keep every place qualifier.
+
+    This is spelling normalization, not a fuzzy identity match. In particular,
+    site/component words, localities and proper-name abbreviations such as HCM
+    are never guessed or discarded. Catalog aliases handle other reviewed names.
+    """
+    value = re.sub(
+        r"(?<!\w)tp\.\s*(?=\w)|(?<!\w)tp(?=\s+\w)",
+        "Thành phố ",
+        name,
+        flags=re.IGNORECASE,
+    )
+    return " ".join(value.split())
+
+
+def entity_name_key(name):
+    """Stable key shared by candidates, catalog lookups and source matching."""
+    return normalized_text(canonical_entity_name(name))
+
+
 def _load_catalog(path, active=()):
     """Extend label catalogs without copying or silently recursing through cycles."""
     path = path.resolve()
@@ -61,8 +82,8 @@ def _load_catalog(path, active=()):
 
 
 def mentions(text, terms):
-    normalized = " " + normalized_text(text) + " "
-    return any(" " + normalized_text(term) + " " in normalized for term in terms if term.strip())
+    normalized = " " + entity_name_key(text) + " "
+    return any(" " + entity_name_key(term) + " " in normalized for term in terms if term.strip())
 
 
 class EntityCatalog:
@@ -80,7 +101,7 @@ class EntityCatalog:
         self.index = {}
         for identifier in self.entities:
             for name in self.terms(identifier):
-                self.index.setdefault(normalized_text(name), set()).add(identifier)
+                self.index.setdefault(entity_name_key(name), set()).add(identifier)
 
     def terms(self, identifier):
         entity = self.entities.get(identifier, {})
@@ -95,8 +116,15 @@ class EntityCatalog:
         return result
 
     def _exact(self, name):
-        ids = self.index.get(normalized_text(name), set())
+        ids = self.index.get(entity_name_key(name), set())
         return next(iter(ids)) if len(ids) == 1 else None
+
+    def same_name(self, first, second):
+        """Compare reviewed aliases or exact normalized names, without fuzzy merging."""
+        first_id, second_id = self.resolve(first), self.resolve(second)
+        if first_id is not None and second_id is not None:
+            return first_id == second_id
+        return entity_name_key(first) == entity_name_key(second)
 
     def resolve(self, name):
         exact = self._exact(name)
@@ -108,7 +136,7 @@ class EntityCatalog:
             match = re.fullmatch(r"(.+?)\s*[-–—,]\s*(.+)", name.strip())
         if not match:
             return None
-        ids = self.index.get(normalized_text(match[1]), set())
+        ids = self.index.get(entity_name_key(match[1]), set())
         matched = [
             identifier for identifier in ids if self._qualifier_matches(identifier, match[2])
         ]
@@ -122,9 +150,9 @@ class EntityCatalog:
             if not locations:
                 locations.extend(self.entities[ancestor].get("localities", []))
         allowed.extend(locations or [self.entities[identifier].get("_catalog_region", self.region)])
-        remainder = normalized_text(qualifier)
+        remainder = entity_name_key(qualifier)
         found = False
-        for term in sorted({normalized_text(t) for t in allowed if t}, key=len, reverse=True):
+        for term in sorted({entity_name_key(t) for t in allowed if t}, key=len, reverse=True):
             replacement, count = re.subn(r"(?<!\w)" + re.escape(term) + r"(?!\w)", " ", remainder)
             found |= count > 0
             remainder = " ".join(replacement.split())
@@ -161,10 +189,10 @@ class EntityCatalog:
                     continue
             elif entity_type in self.non_candidate_types:
                 continue
-            key = identifier or stable_id("candidate", normalized_text(name))
+            key = identifier or stable_id("candidate", entity_name_key(name))
             result[key] = {
                 "entity_id": key,
-                "name": entity.get("name", name),
+                "name": entity.get("name", canonical_entity_name(name)),
                 "entity_type": entity_type,
                 "parent_id": entity.get("parent_id"),
                 "catalog_status": entity.get("annotation_status", "draft") if entity else "unknown",
@@ -186,14 +214,14 @@ class EntityCatalog:
             # The locality's name inside "Nhà tù Sơn La" or "Vườn quốc gia
             # Mũi Cà Mau" is not a separate mention of the province/cape.
             # Keep retrieval broad, but require an independent name for binding.
-            normalized = " " + normalized_text(text) + " "
+            normalized = " " + entity_name_key(text) + " "
             longer_names = {
-                normalized_text(name)
+                entity_name_key(name)
                 for identifier in self.entities
                 if identifier != candidate["entity_id"]
                 for name in self.terms(identifier)
                 if mentions(name, terms)
-                and normalized_text(name) not in {normalized_text(term) for term in terms}
+                and entity_name_key(name) not in {entity_name_key(term) for term in terms}
             }
             for name in sorted(longer_names, key=len, reverse=True):
                 normalized = re.sub(r"(?<!\w)" + re.escape(name) + r"(?!\w)", " ", normalized)
@@ -277,6 +305,14 @@ class EntityCatalog:
             ):
                 continue
             identifier = self.resolve(name)
+            # A construction verb can follow an entire descriptive predicate,
+            # not just a name ("Tháp A là loại kiến trúc thường xây dựng...").
+            # Keep proper-name tokens such as "La" and "Thường" intact; only
+            # reject lowercase predicate markers in unknown captured subjects.
+            if identifier is None and re.search(
+                r"\b(?:là|được|đang|sẽ|từng|thường|có|gồm|thuộc|nằm|tọa lạc)\b", name
+            ):
+                continue
             if identifier is None and re.search(
                 r"^(?:hay|vui long|xin|cho toi|cho biet|neu|mo ta|gioi thieu|phan tich|"
                 r"noi gan|noi nay|o day|gan day|thong tin|cau hoi|khi nao|bao gio)\b"

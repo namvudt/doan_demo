@@ -56,6 +56,13 @@ class ImagePolicy(StrictConfig):
     preprocess: Literal["none", "autocontrast"] = "autocontrast"
 
 
+class ImageTransportPolicy(StrictConfig):
+    codec: Literal["png", "jpeg"] = "png"
+    jpeg_quality: int = Field(default=95, ge=70, le=100)
+    max_encoded_bytes: int = Field(default=20_000_000, ge=1024, le=30_000_000)
+    max_long_side: int | None = Field(default=None, ge=512, le=8192)
+
+
 class RetrievalPolicy(StrictConfig):
     wikipedia_enabled: bool = True
     corpus_path: str = "data/heritage/corpus.jsonl"
@@ -149,8 +156,14 @@ class RecognitionPolicy(StrictConfig):
 
 class QuestionPolicy(StrictConfig):
     nearest_patterns: list[str] = Field(
-        default_factory=lambda: [r"\bgan\b[^.!?;\n]{0,80}\bnhat\b", r"\b(?:closest|nearest)\b"]
+        default_factory=lambda: [
+            r"\bgan\b[^.!?;\n]{0,80}\bnhat\b",
+            r"\blan can\b[^.!?;\n]{0,80}\bnhat\b",
+            r"\b(?:closest|nearest)\b",
+        ]
     )
+    enforce_slot_intent: bool = True
+    allow_explicit_premise_inference: bool = True
     nearest_terms: list[str] = Field(default_factory=list)
     nearest_scope_terms: list[str] = Field(
         default_factory=lambda: [
@@ -284,8 +297,20 @@ class AccuracyPolicy(StrictConfig):
     max_recovery_rounds: int = Field(default=1, ge=0, le=1)
 
 
+class BenchmarkAnswerPolicy(StrictConfig):
+    """Versioned benchmark presentation; forced candidates remain an explicit mode."""
+
+    enabled: bool = False
+    mode: Literal["forced", "grounded"] = "forced"
+    output_contract: Literal["legacy_short", "minimal_complete_v2", "adaptive_v3"] = "legacy_short"
+    role: str = "visual"
+    max_context_chars: int = Field(default=12000, ge=1000, le=30000)
+    max_answer_chars: int = Field(default=1000, ge=32, le=4000)
+
+
 class AppConfig(StrictConfig):
     schema_version: Literal[1] = 1
+    image_transport: ImageTransportPolicy = Field(default_factory=ImageTransportPolicy)
     workflow_version: str = "langgraph-v1"
     providers: dict[Provider, ProviderConfig] = Field(
         default_factory=lambda: {
@@ -308,6 +333,7 @@ class AppConfig(StrictConfig):
     parallel_workers: int = Field(default=3, ge=1, le=6)
     enable_generation: bool = False
     accuracy: AccuracyPolicy = Field(default_factory=AccuracyPolicy)
+    benchmark_answer: BenchmarkAnswerPolicy = Field(default_factory=BenchmarkAnswerPolicy)
     preflight_ttl_seconds: float = Field(default=300, ge=0, le=3600)
     preflight_timeout_seconds: float = Field(default=5, gt=0, le=30)
     max_image_bytes: int = Field(default=10_000_000, ge=1)
@@ -328,6 +354,12 @@ class AppConfig(StrictConfig):
         for provider in self.fallback_providers:
             if provider not in self.providers:
                 raise ValueError(f"Unknown fallback: {provider}")
+        if self.benchmark_answer.role not in self.roles:
+            raise ValueError("Benchmark answer role must reference a configured role")
+        if self.benchmark_answer.enabled:
+            binding = self.roles[self.benchmark_answer.role]
+            if not self.providers[binding.provider].supports_images:
+                raise ValueError("Benchmark answer role requires image support")
         accuracy_roles = ("visual", self.accuracy.verifier_role)
         if self.accuracy.image.ocr_enabled and self.accuracy.image.max_ocr_calls:
             accuracy_roles += (self.accuracy.image.ocr_role,)
@@ -341,6 +373,13 @@ class AppConfig(StrictConfig):
 
     def snapshot(self) -> dict:
         data = self.model_dump(mode="json")
+        # These optional v2 selectors do not change legacy generation. Preserve
+        # the legacy snapshot representation so existing paid checkpoints can
+        # still validate without rewriting their records or configuration hashes.
+        answer = data["benchmark_answer"]
+        if answer["mode"] == "forced" and answer["output_contract"] == "legacy_short":
+            answer.pop("mode")
+            answer.pop("output_contract")
         data["config_hash"] = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         return data
 

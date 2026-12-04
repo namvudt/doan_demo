@@ -1,0 +1,26 @@
+# Prepared for the later multi-agent phase; not part of the baseline campaign.
+extends: viettravel-adapted.yaml
+workflow_version: evidence-forced-benchmark-v1
+image_transport:
+  codec: jpeg
+  jpeg_quality: 95
+  max_long_side: 4096
+max_image_bytes: 40000000
+max_image_pixels: 80000000
+roles:
+  coordinator: {model: gemini-3.5-flash}
+  visual: {model: gemini-3.5-flash}
+  knowledge: {model: gemini-3.5-flash}
+  generation: {model: gemini-3.5-flash}
+  aggregator: {model: gemini-3.5-flash}
+  judge: {model: gemini-3.5-flash}
+budget:
+  max_llm_calls: 16
+  deadline_seconds: 600
+accuracy:
+  max_clarifications: 0
+benchmark_answer:
+  enabled: true
+  role: visual
+  max_context_chars: 12000
+  max_answer_chars: 1000

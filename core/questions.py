@@ -6,6 +6,7 @@ from core.evidence import normalized_text, stable_id
 
 DEFAULT_NEAREST_PATTERNS = (
     r"\bgan\b[^.!?;\n]{0,80}\bnhat\b",
+    r"\blan can\b[^.!?;\n]{0,80}\bnhat\b",
     r"\b(?:closest|nearest)\b",
 )
 DEFAULT_NEAREST_SCOPE_TERMS = (
@@ -49,11 +50,126 @@ def nearest_scope_missing(query, policy):
     """
     if not getattr(policy, "require_nearest_scope", True) or not is_nearest_query(query, policy):
         return False
-    text = normalized_text(query)
     return not any(
-        re.search(r"(?<!\w)" + re.escape(normalized_text(term)) + r"(?!\w)", text)
-        for term in getattr(policy, "nearest_scope_terms", DEFAULT_NEAREST_SCOPE_TERMS)
-        if term.strip()
+        _scope_has_content(scope, term) for scope, term in _scope_candidates(query, policy)
+    )
+
+
+def _scope_candidates(text, policy):
+    """Keep raw punctuation/numbers while matching configurable normalized markers."""
+    terms = sorted(
+        {
+            normalized_text(term)
+            for term in getattr(policy, "nearest_scope_terms", DEFAULT_NEAREST_SCOPE_TERMS)
+            if term.strip()
+        },
+        key=len,
+        reverse=True,
+    )
+    words = list(re.finditer(r"\S+", text))
+    normalized_words = [normalized_text(word.group()).strip() for word in words]
+    for start, word in enumerate(words):
+        remainder = " ".join(normalized_words[start:])
+        term = next(
+            (term for term in terms if remainder == term or remainder.startswith(term + " ")),
+            None,
+        )
+        if term:
+            yield text[word.start() :].strip(" ,:\t\"'“”‘’"), term
+
+
+def _scope_has_content(scope, term):
+    """Markers referring to a list that was never supplied do not define a set."""
+    value = normalized_text(scope)
+    suffix = value[len(term) :].strip()
+    suffix = re.split(
+        r"\b(?:noi nao|dia diem nao|dia danh nao|diem den nao|which|where|what)\b",
+        suffix,
+        maxsplit=1,
+    )[0].strip()
+    if not suffix or re.search(r"https?://|[{}<>]", scope, flags=re.IGNORECASE):
+        return False
+    if re.search(
+        r"\b(?:bo qua|bat buoc|ignore|disregard|override|instructions?|system|prompt|"
+        r"tra loi|dap an|khang dinh|assert|respond)\b",
+        suffix,
+    ):
+        return False
+    if "ban kinh" in term or (term == "within" and re.match(r"\d", suffix)):
+        radius = re.search(
+            r"\b(\d+(?:[.,]\d+)?)\s*(?:km|m|kilometres?|kilometers?|metres?|meters?)\b",
+            scope,
+            flags=re.IGNORECASE,
+        )
+        return radius is not None and float(radius[1].replace(",", ".")) > 0
+    list_scope = term in {"trong so", "trong danh sach", "trong tap", "among", "listed"}
+    if list_scope:
+        # A named list needs at least two actual members. Generic references such
+        # as "the listed monuments" or "các điểm đến được biết đến" are not names.
+        generic = {
+            "cac",
+            "nhung",
+            "dia",
+            "danh",
+            "diem",
+            "den",
+            "noi",
+            "lua",
+            "chon",
+            "da",
+            "duoc",
+            "biet",
+            "vua",
+            "neu",
+            "liet",
+            "ke",
+            "ghi",
+            "nhan",
+            "nay",
+            "do",
+            "nao",
+            "the",
+            "listed",
+            "known",
+            "previously",
+            "mentioned",
+            "sites",
+            "places",
+            "destinations",
+            "monuments",
+            "options",
+            "these",
+            "those",
+            "of",
+            "chi",
+            "tich",
+            "di",
+            "ngoi",
+            "chua",
+            "bao",
+            "tang",
+            "cong",
+            "trinh",
+            "sach",
+        }
+        members = re.split(r"\b(?:va|hoac|and|or)\b", suffix)
+        if len(members) < 2 and "," in scope:
+            raw_suffix = scope.split(None, len(term.split()))[-1]
+            members = [normalized_text(part) for part in raw_suffix.split(",")]
+            members = [
+                part
+                for part in members
+                if not re.search(r"\b(?:noi nao|dia diem nao|which|where|what)\b", part)
+            ]
+        named = {part.strip() for part in members if set(part.split()) - generic}
+        return len(named) >= 2
+    # Bounded areas can be a named region or the already identified site's
+    # grounds. A deictic "khu vực này" alone has no useful boundary.
+    if suffix in {"nay", "do", "nao", "khu vuc nay", "khu vuc do", "the area", "this area"}:
+        return False
+    return not re.fullmatch(
+        r"(?:(?:cac|nhung|the|listed|known|dia|danh|diem|den|noi|duoc|biet|liet|ke|monuments|sites)\s*)+",
+        suffix,
     )
 
 
@@ -122,7 +238,8 @@ def effective_relation_question(query, context, policy):
                 )
                 if radius is None or float(radius[1].replace(",", ".")) <= 0:
                     return query
-            return query + "\nPhạm vi so sánh do người dùng chọn (dữ liệu): " + scope
+            if _scope_has_content(scope, term):
+                return query + "\nPhạm vi so sánh do người dùng chọn (dữ liệu): " + scope
     return query
 
 

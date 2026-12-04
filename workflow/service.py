@@ -5,6 +5,7 @@ The checkpointer is injectable; default runs have no cross-run persistence.
 """
 
 import hashlib
+import json
 import operator
 import re
 import time
@@ -25,7 +26,14 @@ from agents import (
     KnowledgeAgent,
     VisualAgent,
 )
+from core.benchmark_answers import (
+    benchmark_instruction,
+    classify_benchmark_answer,
+    grounded_benchmark_answer,
+    structured_answer_context,
+)
 from core.config import AppConfig
+from core.entities import mentions
 from core.evidence import LocationHint, bounded_report
 from core.gateway import LLMManager
 from core.images import fingerprint, validate_image
@@ -33,9 +41,10 @@ from core.model_errors import failure_info
 from core.observability import record_node_outcome, trace_operation
 from core.preflight import ensure_ready
 from core.presentation import STAGES, search_artifact, stage_artifact
-from core.questions import mixed_han_request
+from core.questions import is_nearest_query, mixed_han_request, nearest_scope_missing
 from core.runtime_logging import context_fields, log_context, log_event
 from core.schemas import RunEvent, RunResult, StageEvent
+from core.search import relation_signal, retrieval_plan
 from workflow.accuracy import AccuracyContext
 
 
@@ -76,6 +85,20 @@ def build_graph(
     review_only=False,
     accuracy=None,
 ):
+    def knowledge_questions(query, slots):
+        if not accuracy:
+            return []
+        missing_scope = nearest_scope_missing(
+            accuracy.relation_question(query), accuracy.policy.questions
+        )
+        return [
+            s["question"]
+            for s in slots
+            if s["evidence_type"] in {"historical", "mixed"}
+            and s["slot_id"] not in getattr(accuracy, "given_answers", {})
+            and not (missing_scope and is_nearest_query(s["question"], accuracy.policy.questions))
+        ]
+
     def wrap(name, function):
         def execute(state):
             if cancel_check:
@@ -188,6 +211,11 @@ def build_graph(
             role
             for agent, role in (("knowledge_agent", "knowledge"), ("tool_gen_agent", "generation"))
             if agent in plan["selected_agents"]
+            and (
+                role != "knowledge"
+                or not accuracy
+                or knowledge_questions(state["query"], accuracy.slots)
+            )
         ]
         if optional:
             ensure_ready(llm, optional)
@@ -211,6 +239,28 @@ def build_graph(
         return {"expert_results": {"visual": {"text": text, "meta": meta}}, "_meta": meta}
 
     def knowledge(state):
+        questions = knowledge_questions(state["query"], accuracy.slots) if accuracy else None
+        if accuracy and not questions:
+            meta = {
+                "actual_provider": None,
+                "model_used": None,
+                "live_search_sources": [],
+                "search_status": "missing_context",
+                "search_error": None,
+                "retrieval_diagnostics": {
+                    "stop_reason": "missing_comparison_scope",
+                    "http_requests": 0,
+                },
+            }
+            return {
+                "expert_results": {
+                    "knowledge": {
+                        "text": "Chưa có phạm vi hoặc danh sách địa điểm để so sánh gần nhất; cần hỏi bổ sung trước khi tra cứu.",
+                        "meta": meta,
+                    }
+                },
+                "_meta": meta,
+            }
         agent = KnowledgeAgent(llm)
         if search_engine_factory:
             agent.search_engine = search_engine_factory()
@@ -226,7 +276,9 @@ def build_graph(
                 query=state["query"],
                 monument_hint=hint,
                 visual_findings=state["expert_results"].get("visual", {}).get("text", ""),
-                focus_directive=state["plan"]["focus_directives"]["knowledge_focus"],
+                focus_directive="; ".join(questions)
+                if accuracy
+                else state["plan"]["focus_directives"]["knowledge_focus"],
                 on_sources=lambda search: get_stream_writer()(
                     {
                         "node": "knowledge",
@@ -234,13 +286,7 @@ def build_graph(
                         "payload": search_artifact(search),
                     }
                 ),
-                search_query="; ".join(
-                    s["question"]
-                    for s in accuracy.slots
-                    if s["evidence_type"] in {"historical", "mixed"}
-                )
-                if accuracy
-                else None,
+                search_query="; ".join(questions) if accuracy else None,
             )
 
         text, meta = (
@@ -300,12 +346,14 @@ def build_graph(
                 and accuracy.answer_status
                 in {"partial", "insufficient_evidence", "needs_clarification"}
             ):
-                missing = [
-                    s["question"]
-                    for s in accuracy.slot_results
-                    if s["status"] not in {"answered", "unsupported"}
-                    and s["evidence_type"] in {"historical", "mixed"}
-                ]
+                missing = knowledge_questions(
+                    state["query"],
+                    [
+                        s
+                        for s in accuracy.slot_results
+                        if s["status"] not in {"answered", "unsupported"}
+                    ],
+                )
                 if missing:
                     search = (
                         search_engine_factory()
@@ -321,6 +369,18 @@ def build_graph(
                             0, accuracy.policy.retrieval.max_http_requests - used_http
                         )
                     focus = "; ".join(missing)[:1000]
+                    recovery_plans = [
+                        retrieval_plan(
+                            accuracy.knowledge_hint(),
+                            question,
+                            accuracy.policy.retrieval,
+                            accuracy.catalog,
+                            subject=accuracy.question_subject["name"]
+                            if accuracy.question_subject
+                            else None,
+                        )
+                        for question in missing
+                    ]
                     saved = deepcopy(
                         (
                             accuracy.claims,
@@ -347,7 +407,19 @@ def build_graph(
                         s
                         for s in found.get("sources", [])
                         if s["source_id"] not in {s["source_id"] for s in sources}
+                        and s.get("snippet", "").strip()
+                        and s["snippet"] not in {old.get("snippet", "") for old in sources}
+                        and any(
+                            (
+                                not accuracy.policy.retrieval.require_entity_mention
+                                or mentions(s.get("title", "") + " " + s["snippet"], plan["terms"])
+                            )
+                            and relation_signal(s, plan)
+                            for plan in recovery_plans
+                        )
                     ]
+                    if not new:
+                        meta["recovery_skipped"] = "no_relevant_new_evidence"
                     if new:
                         sources = [*sources, *new]
                         try:
@@ -871,6 +943,58 @@ class RunService:
                     )
                     for s in result.requested_slots
                 ]
+        if (
+            self.benchmark
+            and llm.config.benchmark_answer.enabled
+            and llm.config.benchmark_answer.mode == "grounded"
+        ):
+            result.plan["answer_contract"] = llm.config.benchmark_answer.output_contract
+            answer, claim_ids = (None, [])
+            if result.status in {"reviewed", "insufficient_evidence"}:
+                answer, claim_ids = grounded_benchmark_answer(result)
+            result.judge_report["benchmark_projection"] = {
+                "contract": llm.config.benchmark_answer.output_contract,
+                "method": "checked_claim_projection_v2",
+                "grounded_final_response": result.final_response,
+                "answer_text": answer,
+                "claim_ids": claim_ids,
+                "adds_model_call": False,
+            }
+            result.final_response = answer
+        if (
+            self.benchmark
+            and llm.config.benchmark_answer.enabled
+            and llm.config.benchmark_answer.mode == "forced"
+        ):
+            yield event("benchmark_answer", "running")
+            benchmark_started = time.monotonic()
+            self._apply_benchmark_answer(
+                result, llm, image_from(state), cancel_check=llm.cancel_check
+            )
+            yield event(
+                "benchmark_answer",
+                "failed" if result.status == "failed" else "completed",
+                duration=time.monotonic() - benchmark_started,
+                payload={
+                    "answer_status": result.answer_status,
+                    "final_response": result.final_response,
+                    "benchmark_answer": {
+                        key: value
+                        for key, value in result.judge_report["benchmark_answer"].items()
+                        if key
+                        not in {
+                            "grounded_report",
+                            "grounded_final_response",
+                            "grounded_clarification",
+                            "model_output",
+                        }
+                    },
+                },
+            )
+            result.calls = sorted(llm.calls, key=lambda call: call["attempt"])
+            result.events = events
+            result.duration = time.monotonic() - started
+            status = result.status
         span.metadata = {"result_status": status, "error_count": len(result.errors)}
         span.outputs = {
             "final_response": result.final_response,
@@ -909,6 +1033,119 @@ class RunService:
             elapsed=result.duration,
             result=result,
         )
+
+    @staticmethod
+    def _apply_benchmark_answer(result, llm, image, *, cancel_check=None):
+        """Keep evidence verdicts intact while exposing an explicit unverified candidate."""
+        policy = llm.config.benchmark_answer
+        grounded_report = deepcopy(result.judge_report)
+        details = {
+            "execution_mode": "forced_answer",
+            "candidate_kind": "model_best_effort",
+            "verified": False,
+            "grounded_status": result.status,
+            "grounded_answer_status": result.answer_status,
+            "grounded_final_response": result.final_response,
+            "grounded_clarification": deepcopy(result.clarification),
+            "grounded_report": grounded_report,
+        }
+        result.plan = {**result.plan, "execution_mode": "forced_answer"}
+        result.clarification = None
+        result.judge_report = {**grounded_report, "benchmark_answer": details}
+        if result.status in {"failed", "unverified"}:
+            # A separate guess must not conceal a failed Coordinator, Visual or verifier.
+            result.status = "failed"
+            result.answer_status = "verification_unavailable"
+            details.update(classification="technical_failure", skipped="upstream_failure")
+            result.node_metadata["benchmark_answer"] = {
+                "status": "failed",
+                "classification": "technical_failure",
+                "skipped": "upstream_failure",
+            }
+            return
+        context = json.dumps(
+            {
+                "candidates": result.candidates,
+                "recognition": result.recognition.model_dump() if result.recognition else None,
+                "evidence": result.evidence,
+                "claims": result.claims,
+                "slot_results": [s.model_dump() for s in result.slot_results],
+                "draft_response": result.draft_response,
+            },
+            ensure_ascii=False,
+        )
+        details["context_truncated"] = len(context) > policy.max_context_chars
+        if policy.output_contract == "adaptive_v3":
+            context, details["context_truncated"] = structured_answer_context(
+                result, policy.max_context_chars
+            )
+            result.plan["answer_contract"] = policy.output_contract
+        prompt = json.dumps(
+            {
+                "question": result.query,
+                "max_answer_chars": policy.max_answer_chars,
+                "context_excerpt": context
+                if isinstance(context, dict)
+                else context[: policy.max_context_chars],
+            },
+            ensure_ascii=False,
+        )
+        try:
+            if cancel_check:
+                cancel_check()
+            text, metadata = llm.call_llm(
+                prompt=prompt,
+                system_instruction=benchmark_instruction(policy),
+                image=image,
+                agent_role=policy.role,
+                temperature=0,
+            )
+            if cancel_check:
+                cancel_check()
+            classification = classify_benchmark_answer(text)
+            if classification == "empty":
+                raise RuntimeError("Benchmark final answer is empty")
+            answer = text.strip()
+            details.update(
+                classification=classification,
+                model_output=text,
+                max_answer_chars=policy.max_answer_chars,
+                answer_exceeds_limit=len(answer) > policy.max_answer_chars,
+            )
+            result.status = "unverified"
+            result.answer_status = (
+                "benchmark_answered" if classification == "answer" else "benchmark_refused"
+            )
+            result.final_response = answer
+            result.judge_report.update(
+                overall_status="BENCHMARK_UNVERIFIED",
+                verification_status="unverified",
+                final_response=answer,
+                sources=[],
+                cited_source_ids=[],
+            )
+            result.node_metadata["benchmark_answer"] = {
+                **metadata,
+                "status": "completed",
+                "classification": classification,
+                "execution_mode": "forced_answer",
+                "verified": False,
+                "context_truncated": details["context_truncated"],
+            }
+        except RunCancelled:
+            raise
+        except Exception as error:
+            failure = failure_info(error)
+            details.update(classification="technical_failure", **failure)
+            result.status = "failed"
+            result.answer_status = "verification_unavailable"
+            result.final_response = None
+            result.errors.append({"node": "benchmark_answer", **failure})
+            result.node_metadata["benchmark_answer"] = {
+                "status": "failed",
+                "classification": "technical_failure",
+                **failure,
+            }
 
     def run(self, image_data, query, audience="tourist", *, focus_box=None, location_hint=None):
         result = None

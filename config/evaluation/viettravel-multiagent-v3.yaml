@@ -1,0 +1,12 @@
+extends: viettravel-multiagent-v2.yaml
+workflow_version: multiagent-benchmark-v3
+budget:
+  max_llm_calls: 20
+  deadline_seconds: 600
+benchmark_answer:
+  enabled: true
+  mode: forced
+  output_contract: legacy_short
+  role: visual
+  max_context_chars: 24000
+  max_answer_chars: 2000

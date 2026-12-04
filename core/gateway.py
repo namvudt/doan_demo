@@ -1,22 +1,25 @@
 """Explicit provider routing and bounded calls; no credentials in run metadata."""
 
 import base64
+import hashlib
 import json
 import logging
 import os
 import re
 import threading
 import time
-from io import BytesIO
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 from core.config import AppConfig, load_config
+from core.images import encode_transport_image, transport_image_size
 from core.model_errors import (
     ModelResponseError,
     TruncatedModelResponse,
     enum_name,
     failure_info,
+    is_retryable_provider_error,
     validate_response,
 )
 from core.observability import token_usage, trace_operation
@@ -53,6 +56,7 @@ class LLMManager:
         self._attempt_count = 0
         self.cancel_check = None
         self.attempt_observer = None
+        self._transport_local = threading.local()
 
     def for_run(self, *, benchmark=False):
         config = self.config.model_copy(deep=True)
@@ -60,10 +64,93 @@ class LLMManager:
             config = config.model_copy(update={"fallback_providers": []})
         return LLMManager(config=config, credentials=self._credentials)
 
+    def _vertex_enabled(self) -> bool:
+        raw = self._credentials.get("GEMINI_USE_VERTEX", "").strip().lower()
+        return raw in {"1", "true", "yes", "on"}
+
+    def _resolve_vertex_config(self) -> tuple[str, str, str, str]:
+        """Return (project, location, credentials_path, credentials_json) for Vertex AI."""
+        project = (
+            self._credentials.get("VERTEX_PROJECT", "").strip()
+            or self._credentials.get("GOOGLE_CLOUD_PROJECT", "").strip()
+        )
+        location = (
+            self._credentials.get("VERTEX_LOCATION", "").strip()
+            or self._credentials.get("GOOGLE_CLOUD_LOCATION", "").strip()
+            or "global"
+        )
+        credentials_json = self._credentials.get("VERTEX_CREDENTIALS_JSON", "").strip()
+        credentials_path = (
+            self._credentials.get("VERTEX_CREDENTIALS_PATH", "").strip()
+            or self._credentials.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+        )
+        if credentials_path and not Path(credentials_path).is_absolute():
+            repo_candidate = Path(__file__).resolve().parents[1] / credentials_path
+            if repo_candidate.is_file():
+                credentials_path = str(repo_candidate)
+        if not project:
+            info = self._read_vertex_sa_info(credentials_path, credentials_json)
+            if isinstance(info, dict):
+                project = str(info.get("project_id") or "").strip()
+        return project, location, credentials_path, credentials_json
+
+    @staticmethod
+    def _read_vertex_sa_info(credentials_path: str, credentials_json: str) -> dict | None:
+        if credentials_json:
+            try:
+                data = json.loads(credentials_json)
+                return data if isinstance(data, dict) else None
+            except ValueError as exc:
+                raise ValueError(
+                    "VERTEX_CREDENTIALS_JSON không phải JSON service account hợp lệ."
+                ) from exc
+        if credentials_path:
+            path = Path(credentials_path)
+            if not path.is_file():
+                raise ValueError(f"Không tìm thấy file Vertex service account: {credentials_path}")
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else None
+            except ValueError as exc:
+                raise ValueError(
+                    f"File Vertex service account không phải JSON hợp lệ: {credentials_path}"
+                ) from exc
+        return None
+
+    @classmethod
+    def _load_vertex_credentials(cls, credentials_path: str, credentials_json: str):
+        info = cls._read_vertex_sa_info(credentials_path, credentials_json)
+        if info is None:
+            return None
+        from google.oauth2 import service_account
+
+        try:
+            return service_account.Credentials.from_service_account_info(
+                info, scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+        except Exception as exc:
+            raise ValueError("Service account JSON cho Vertex AI không hợp lệ.") from exc
+
     def _binding(self, role, preferred_provider):
         binding = self.config.roles.get(role)
         provider = binding.provider if binding else preferred_provider
         pc = self.config.providers[provider]
+        if provider == "gemini" and self._vertex_enabled():
+            try:
+                project, location, creds_path, creds_json = self._resolve_vertex_config()
+            except ValueError:
+                return (provider, (binding.model if binding else None) or pc.model, "", False)
+            if not project:
+                return (provider, (binding.model if binding else None) or pc.model, "", False)
+            cred_tag = hashlib.sha256(
+                f"{project}\0{location}\0{creds_path}\0{bool(creds_json)}".encode()
+            ).hexdigest()[:16]
+            return (
+                provider,
+                (binding.model if binding else None) or pc.model,
+                f"vertex:{project}:{location}:{cred_tag}",
+                False,
+            )
         dedicated_env = binding.api_key_env if binding else None
         legacy_env = f"{role.upper()}_API_KEY" if role else ""
         key = self._credentials.get(dedicated_env or legacy_env, "").strip()
@@ -110,13 +197,27 @@ class LLMManager:
                     from google import genai
                     from google.genai import types
 
-                    client = genai.Client(
-                        api_key=key,
-                        http_options=types.HttpOptions(
-                            timeout=int(self.config.budget.request_timeout_seconds * 1000),
-                            retry_options=types.HttpRetryOptions(attempts=1),
-                        ),
+                    http_options = types.HttpOptions(
+                        timeout=int(self.config.budget.request_timeout_seconds * 1000),
+                        retry_options=types.HttpRetryOptions(attempts=1),
                     )
+                    if self._vertex_enabled() and key.startswith("vertex:"):
+                        project, location, creds_path, creds_json = self._resolve_vertex_config()
+                        if not project:
+                            raise ValueError("Thiếu VERTEX_PROJECT cho kết nối Vertex AI.")
+                        credentials = self._load_vertex_credentials(creds_path, creds_json)
+                        client = genai.Client(
+                            vertexai=True,
+                            project=project,
+                            location=location,
+                            credentials=credentials,
+                            http_options=http_options,
+                        )
+                    else:
+                        client = genai.Client(
+                            api_key=key,
+                            http_options=http_options,
+                        )
                 else:
                     from openai import OpenAI
 
@@ -151,10 +252,23 @@ class LLMManager:
 
     @staticmethod
     def _retryable(exc):
-        code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-        return code in (429, 500, 502, 503, 504) or isinstance(exc, (TimeoutError, ConnectionError))
+        return is_retryable_provider_error(exc)
+
+    def _transport_image(self, image):
+        started = time.monotonic()
+        content, media_type = encode_transport_image(image, self.config.image_transport)
+        width, height = transport_image_size(image, self.config.image_transport)
+        self._transport_local.metadata = {
+            "image_transport_width": width,
+            "image_transport_height": height,
+            "image_transport_bytes": len(content),
+            "image_transport_mime": media_type,
+            "image_encode_seconds": time.monotonic() - started,
+        }
+        return content, media_type
 
     def _record(self, record, *, error=None):
+        record.update(getattr(self._transport_local, "metadata", {}))
         with self._lock:
             self.calls.append(record)
         self._notify_attempt(record, required=False)
@@ -201,6 +315,8 @@ class LLMManager:
         if provider == "gemini":
             from google.genai import types
 
+            if image:
+                encoded_image, media_type = self._transport_image(image)
             kwargs = {
                 "temperature": temperature,
                 "system_instruction": system_instruction,
@@ -219,9 +335,17 @@ class LLMManager:
                 )
             response = client.models.generate_content(
                 model=model,
-                contents=[image.convert("RGB"), prompt] if image else [prompt],
+                contents=[
+                    types.Part.from_bytes(data=encoded_image, mime_type=media_type),
+                    prompt,
+                ]
+                if image
+                else [prompt],
                 config=types.GenerateContentConfig(**kwargs),
             )
+            resolved = getattr(response, "model_version", None)
+            if isinstance(resolved, str) and resolved:
+                self._transport_local.metadata["response_model_version"] = resolved[:200]
             usage = (
                 response.usage_metadata.model_dump(mode="json") if response.usage_metadata else None
             )
@@ -238,12 +362,14 @@ class LLMManager:
         else:
             content = prompt
             if image:
-                buffer = BytesIO()
-                image.convert("RGB").save(buffer, format="PNG")
-                encoded = base64.b64encode(buffer.getvalue()).decode()
+                encoded_image, media_type = self._transport_image(image)
+                encoded = base64.b64encode(encoded_image).decode()
                 content = [
                     {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{media_type};base64,{encoded}"},
+                    },
                 ]
             messages = [{"role": "user", "content": content}]
             if system_instruction:
@@ -258,6 +384,9 @@ class LLMManager:
             if json_output:
                 kwargs["response_format"] = {"type": "json_object"}
             response = client.chat.completions.create(**kwargs)
+            resolved = getattr(response, "model", None)
+            if isinstance(resolved, str) and resolved:
+                self._transport_local.metadata["response_model_version"] = resolved[:200]
             usage = response.usage.model_dump(mode="json") if response.usage else None
             text = response.choices[0].message.content or "" if response.choices else ""
             finish = response.choices[0].finish_reason if response.choices else None
@@ -308,6 +437,7 @@ class LLMManager:
                 self.config.budget.transient_retries + self.config.budget.truncation_retries + 1
             ):
                 attempt = self._admit()
+                self._transport_local.metadata = {}
                 start = time.monotonic()
                 record = {
                     "attempt": attempt,
@@ -380,6 +510,8 @@ class LLMManager:
                                 **diagnostic,
                             }
                             raise
+                        finally:
+                            span.metadata.update(getattr(self._transport_local, "metadata", {}))
                         span.outputs = {
                             "status": "success",
                             "response": text,
@@ -469,6 +601,7 @@ class LLMManager:
             yield text
             return
         attempt = self._admit()
+        self._transport_local.metadata = {}
         emitted = False
         stream_error = None
         pieces = []
@@ -512,9 +645,16 @@ class LLMManager:
                 client = self._client(provider, model, key)
                 from google.genai import types
 
+                contents = [prompt]
+                if image:
+                    encoded_image, media_type = self._transport_image(image)
+                    contents = [
+                        types.Part.from_bytes(data=encoded_image, mime_type=media_type),
+                        prompt,
+                    ]
                 response = client.models.generate_content_stream(
                     model=model,
-                    contents=[image.convert("RGB"), prompt] if image else [prompt],
+                    contents=contents,
                     config=types.GenerateContentConfig(
                         system_instruction=system_instruction,
                         temperature=temperature,
@@ -537,6 +677,9 @@ class LLMManager:
                     ),
                 )
                 for chunk in response:
+                    resolved = getattr(chunk, "model_version", None)
+                    if isinstance(resolved, str) and resolved:
+                        self._transport_local.metadata["response_model_version"] = resolved[:200]
                     if getattr(chunk, "usage_metadata", None):
                         record["usage"] = chunk.usage_metadata.model_dump(mode="json")
                     candidates = getattr(chunk, "candidates", [])
@@ -552,6 +695,7 @@ class LLMManager:
                 stream_error = exc
                 if isinstance(exc, ModelResponseError):
                     record.update(exc.diagnostics)
+                record.update(failure_info(exc, role=agent_role))
                 record.update(status="error", error_type=type(exc).__name__)
                 if emitted:
                     raise StreamInterrupted(
@@ -559,6 +703,7 @@ class LLMManager:
                     ) from exc
                 raise
             finally:
+                span.metadata.update(getattr(self._transport_local, "metadata", {}))
                 record["response_has_text"] = emitted
                 record["duration"] = time.monotonic() - start
                 record["finished_at"] = time.time()

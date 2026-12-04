@@ -94,6 +94,28 @@ def test_generic_or_tentative_subject_is_not_promoted(query):
     assert EntityCatalog(VIETNAM_CATALOG).extract_subject(query) is None
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Tháp Mây là loại hình kiến trúc thường xây dựng vào thời kỳ nào?",
+        "Đền Sen là một công trình được xây dựng khi nào?",
+        "Chùa Ánh Dương từng được xây dựng lại khi nào?",
+    ],
+)
+def test_construction_predicate_is_not_captured_as_a_named_subject(tmp_path, query):
+    catalog = EntityCatalog(tmp_path / "missing.json")
+    assert catalog.extract_subject(query) is None
+
+
+@pytest.mark.parametrize("name", ["Đền Sen", "Đền Sơn La", "Tháp Thường Xuân"])
+def test_unknown_named_construction_subject_is_preserved(tmp_path, name):
+    catalog = EntityCatalog(tmp_path / "missing.json")
+    subject = catalog.extract_subject(f"{name} được xây dựng khi nào?")
+    assert subject["name"] == name
+    assert subject["entity_type"] == "unknown"
+    assert subject["subject_basis"] == "explicit_question"
+
+
 def test_subject_extraction_is_configurable_without_relaxing_image_identity():
     catalog = EntityCatalog(VIETNAM_CATALOG)
     assert catalog.extract_subject("Lý Sơn thuộc nước nào?", enabled=False) is None

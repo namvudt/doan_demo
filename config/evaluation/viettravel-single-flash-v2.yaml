@@ -1,0 +1,5 @@
+extends: viettravel-single-flash.yaml
+workflow_version: single-model-minimal-complete-v2
+benchmark_answer:
+  enabled: false
+  output_contract: minimal_complete_v2

@@ -9,12 +9,19 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from core.benchmark_results import technical_failure
 from core.config import load_config
 from core.evaluation import digest, score, validate_manifest
-from core.evaluation_runtime import EvaluationGate, EvaluationPolicy, PacedLLMManager
+from core.evaluation_runtime import (
+    EvaluationGate,
+    EvaluationPolicy,
+    PacedLLMManager,
+    retry_after_seconds,
+)
 from core.model_errors import failure_info
 
 ROOT = Path(__file__).resolve().parents[1]
+REPLACE_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4, 0.8, 1.0, 1.0, 1.0)
 
 
 def read(path):
@@ -39,13 +46,31 @@ def prepare(pilot):
 
 
 def save(path, value):
+    """Atomically publish JSON, tolerating short Windows file-sharing conflicts.
+
+    Retrying only the replace operation never repeats a model request. If access
+    remains denied, retain the complete temporary JSON for offline recovery.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + "." + uuid4().hex + ".tmp")
+    serialized = False
     try:
         temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(path)
+        serialized = True
+        for attempt in range(len(REPLACE_RETRY_DELAYS) + 1):
+            try:
+                temporary.replace(path)
+                break
+            except PermissionError:
+                if attempt == len(REPLACE_RETRY_DELAYS):
+                    raise
+                time.sleep(REPLACE_RETRY_DELAYS[attempt])
+            except OSError:
+                # A non-sharing error needs intervention, not more retries.
+                raise
     finally:
-        temporary.unlink(missing_ok=True)
+        if not serialized:
+            temporary.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -170,11 +195,28 @@ def run_predictions(
                 result = service.run(content, case.question).model_dump(mode="json")
             except Exception as error:
                 diagnostic = failure_info(error)
-                if diagnostic.get("provider_status_code") == 429:
-                    gate.stop_reason = "provider_429"
-                    gate.retry_not_before = wall() + policy.quota_cooldown_seconds
-                else:
-                    gate.stop_reason = "case_exception"
+                # A paced request may already have set a more precise pause and
+                # provider Retry-After deadline. Never overwrite that checkpoint.
+                if not gate.stop_reason:
+                    provider_status = diagnostic.get("provider_status_code")
+                    cooldown = None
+                    if diagnostic.get("error_category") == "configuration":
+                        gate.stop_reason = "model_configuration"
+                    elif provider_status == 429:
+                        gate.stop_reason = "provider_429"
+                        cooldown = policy.quota_cooldown_seconds
+                    elif provider_status == 503:
+                        gate.stop_reason = "provider_503"
+                        cooldown = policy.high_demand_backoff_seconds
+                    elif diagnostic.get("error_code") == "provider_unavailable":
+                        gate.stop_reason = "provider_unavailable"
+                        cooldown = policy.transient_backoff_seconds
+                    else:
+                        gate.stop_reason = "case_exception"
+                    if cooldown is not None:
+                        gate.retry_not_before = wall() + max(
+                            cooldown, retry_after_seconds(error, wall())
+                        )
                 result = {
                     "status": "failed",
                     "answer_status": "verification_unavailable",
@@ -183,7 +225,7 @@ def run_predictions(
                     "calls": [],
                     "duration": time.monotonic() - started,
                 }
-            failed = result.get("status") in {"failed", "unverified"}
+            failed = technical_failure(result)
             gate.failure_streak = gate.failure_streak + 1 if failed else 0
             if not gate.stop_reason and any(
                 e.get("error_category") == "configuration" for e in result.get("errors", [])

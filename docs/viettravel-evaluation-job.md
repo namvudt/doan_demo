@@ -1,5 +1,96 @@
 # Job đánh giá VietTravelVQA
 
+## Pilot validation v2 trước benchmark đầy đủ
+
+V2 sửa trích xuất chủ thể có lẫn vị ngữ, phân loại câu hỏi tỉnh/thành và phục hồi
+metadata preflight. Probe metadata có retry/cooldown, dùng chung ngân sách request;
+checkpoint ghi riêng `provider_metadata_requests` và `provider_generation_requests`.
+401/403 là lỗi cấu hình, 429 dừng theo quota, timeout/503 có số lần thử giới hạn.
+Resume giữ nguyên các sample đã ghi, kể cả sample lỗi; không tự replay request đã tính phí.
+
+`minimal_complete_v2` yêu cầu đáp án ngắn nhất nhưng đủ mọi ý câu hỏi. Câu mô tả hoặc
+giải thích được dùng câu/đoạn đầy đủ. Flash và Flash Lite dùng cùng hợp đồng, không
+ép đoán khi thiếu thông tin. Multiagent dùng `benchmark_answer.mode: grounded`:
+Judge vẫn xuất claim đầy đủ, `answer_text` chỉ là phép trích xuất giá trị đơn được
+kiểm tra lại. Phép chiếu không thêm lượt gọi model, không thêm dữ kiện và không
+đổi trạng thái hay gỡ bất định. Báo cáo giàu bằng chứng vẫn ở `judge_report`;
+`final_response` dùng để chấm không mang bullet, citation hay lời hỏi tiếp.
+
+Suy luận công dụng thị giác hiện chỉ hỗ trợ hẹp trường hợp vạch sân → có thể dùng
+cho thể thao/vui chơi. Phải có quotation nguyên văn của quan sát ảnh và giữ điều kiện;
+không suy môn thể thao cụ thể, niên đại, vật liệu hay sự kiện lịch sử theo ngoại lệ đó.
+Các loại suy luận khác tiếp tục cần bằng chứng theo hợp đồng cũ.
+
+Pilot gồm **24 câu validation**, 8 câu mỗi nguồn, 24 ảnh khác nhau, chọn theo seed,
+loại câu hỏi và metadata; không chọn theo nhãn hoặc kết quả model. Loại ID/ảnh/URL
+nguồn đã dùng ở các lượt trước. V2 lưu riêng manifest, provenance, snapshot và engine
+hash; các kết quả v1 được bảo toàn. Hai lượt chạy không được trộn chung thành một
+benchmark. Các ví dụ test đã xem và ảnh/nguồn liên quan được đánh dấu phát triển;
+thống kê nhãn toàn test đã được dùng để thiết kế hợp đồng nên không tuyên bố test
+hoàn toàn chưa được quan sát trong quá trình phát triển.
+
+```powershell
+# Chỉ chuẩn bị một lần, không ghi đè pilot đã tồn tại:
+.venv/Scripts/python.exe -m scripts.prepare_eval_v2
+# Chạy tuần tự multiagent -> Flash -> Flash Lite trên cùng 24 câu:
+.venv/Scripts/python.exe -m scripts.eval_v2_pilot run
+.venv/Scripts/python.exe -m scripts.eval_v2_pilot status
+```
+
+Nghỉ 5 giây giữa sample, không nghỉ thường lệ giữa các model call. Giới hạn pilot
+multiagent là 600 request SDK, mỗi baseline 100, tối đa 4 giờ/job; mỗi batch 8 câu.
+Runner dừng nếu một job pause. Kiểm tra checkpoint rồi mới dùng `--resume`; không
+khởi chạy worker thứ hai trong lúc worker cũ còn chạy. Runner không tự khởi động
+benchmark toàn test.
+
+Trước benchmark đầy đủ, pilot phải hoàn tất và không có lỗi kỹ thuật chưa xử lý;
+kiểm tra thủ công phần trả lời đầy đủ, claim/bằng chứng, đếm/OCR và các trường hợp
+thiếu căn cứ hoặc mâu thuẫn. Thiếu nguồn đúng là một kết quả cần báo cáo, không ép
+thành câu trả lời chắc chắn để vượt kiểm tra. Giữ EM/F1 trên đúng `final_response`
+cho mọi hệ; báo cáo thêm trạng thái slot, tỷ lệ có đáp án, nhóm nguồn/độ dài nhãn,
+token, model yêu cầu/model trả về và generation/metadata request riêng. Không chọn
+prompt hay metric dựa trên điểm test sau khi đã chạy.
+
+Phân tích process và hiệu năng cập nhật ngày 30/11/2026: [nút thắt theo agent, thời gian/token, protocol benchmark và kế hoạch khắc phục](evaluation/benchmark-performance-audit-20261130.md).
+
+Đánh giá toàn test theo yêu cầu mới: [hai baseline single-model Flash → Flash-Lite, cách chạy và theo dõi](evaluation/single-model-baselines-20261130.md). Campaign này chưa chạy multi-agent; profile ép trả lời được chuẩn bị riêng cho giai đoạn sau.
+
+## Tập test nhỏ mới: `viettravel-test-small-v1`
+
+Job đã hoàn tất 6/6. Xem [phân tích kết quả và nguyên nhân theo agent](evaluation/viettravel-test-small-v1-analysis.md): 3 câu báo `answered` nhưng chỉ 2 câu trả lời cuối phù hợp tham chiếu qua đối chiếu kỹ thuật; 2 case có lỗi agent, trong đó 1 case thất bại toàn luồng. Chưa phải accuracy được người có chuyên môn duyệt.
+
+Job mới dùng **6 câu từ test split**, gồm 2 `original`, 2 `kg_generated`, 2 `graph_generated`, seed `20261128` và revision dataset đang được pin. Chọn theo metadata, không dựa vào đáp án hoặc kết quả model. Loại các case calibration, smoke và validation đã chạy, cùng tên file ảnh, nguồn ảnh chuẩn hóa và QID đã biết. Giữa các mẫu mới cũng không lặp ảnh/nguồn ảnh/QID đã biết. QID thiếu và các biến thể ảnh vẫn có thể gây trùng thực thể; đây là phép thử nhỏ, chưa đại diện toàn benchmark.
+
+| Case ID | Nhóm |
+| --- | --- |
+| `kg_Q10748819_VN_005454_4` | KG |
+| `VN_003555_q1` | Original |
+| `VN_002252_q5` | Original |
+| `graph_Q6941045_VN_004794_1` | Graph |
+| `graph_Q586985_VN_002896_3` | Graph |
+| `kg_Q10825643_VN_003300_4` | KG |
+
+Preflight local xác nhận 6 ảnh hợp lệ, 6 hash SHA-256 khác nhau và không trùng nội dung với 10 ảnh đã dùng trước. Chi tiết lưu tại `data/evaluation/viettravel/75d72d93f12f40756e5dfa0775236d3d78483fa4/test-small-v1.preflight.json`. Việc so hash chỉ phát hiện ảnh giống hệt byte, không chứng minh độc lập về ngữ nghĩa.
+
+Cấu hình job ở `config/evaluation/viettravel-test-small-job.yaml`: shard 3 câu, tối đa 54 request provider và ngưỡng thời gian 4 giờ. Dùng profile hiện tại, không sửa prompt dựa trên nhãn của tập mới. Policy giữ khoảng cách tối thiểu 30 giây giữa các request generation, 20 giây giữa các câu; 429 tạm dừng và lưu cooldown, không đổi khóa để vượt quota. Cơ chế 503 và khóa dự phòng qua biến môi trường giữ như các job trước.
+
+Chạy từ thư mục repo. Lệnh chuẩn bị và tạo job từ chối ghi đè; chỉ dùng khi artifact chưa tồn tại:
+
+```powershell
+.venv/Scripts/python.exe -m scripts.prepare_viettravel_small --split test --seed 20261128 --per-source 2 --output-name test-small-v1 --exclude-entities --exclude-manifest data/evaluation/viettravel-smoke/manifest.json --exclude-manifest data/evaluation/viettravel/75d72d93f12f40756e5dfa0775236d3d78483fa4/calibration.json --exclude-manifest data/evaluation/viettravel/75d72d93f12f40756e5dfa0775236d3d78483fa4/validation-small-v1.json
+.venv/Scripts/python.exe -m scripts.evaluation_job create --definition config/evaluation/viettravel-test-small-job.yaml --manifest data/evaluation/viettravel/75d72d93f12f40756e5dfa0775236d3d78483fa4/test-small-v1.json
+.venv/Scripts/python.exe -m scripts.evaluation_job run reports/evaluation/jobs/viettravel-test-small-v1 --live
+```
+
+Theo dõi hoặc yêu cầu dừng sau câu hiện tại; không khởi chạy worker thứ hai khi job đang chạy:
+
+```powershell
+.venv/Scripts/python.exe -m scripts.evaluation_job status reports/evaluation/jobs/viettravel-test-small-v1
+.venv/Scripts/python.exe -m scripts.evaluation_job pause reports/evaluation/jobs/viettravel-test-small-v1
+```
+
+Kết quả từng agent, bằng chứng và câu trả lời nằm trong `reports/evaluation/jobs/viettravel-test-small-v1/shards/*/predictions.json`; checkpoint request trong `predictions.run.json`, tổng hợp trong `summary.json`. Không dùng số câu `answered` hay so khớp chuỗi làm accuracy đã được kiểm chứng. Nếu tiếp tục tinh chỉnh trên các case này, phải đánh dấu chúng là đã dùng cho phát triển ở những lần đánh giá sau. Job test đầy đủ vẫn để nguyên, không khởi chạy cùng đợt này.
+
 ## Bản sửa sau phân tích log 6 câu
 
 Job so sánh `viettravel-validation-small-v2` dùng lại đúng manifest của `small-v1`, không ghi đè kết quả cũ. Cấu hình tạo job: `config/evaluation/viettravel-small-job-v2.yaml`. Các câu này đã được dùng để phát triển luồng; kết quả v2 là hồi quy trên validation, không phải đánh giá test độc lập.

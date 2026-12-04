@@ -7,7 +7,9 @@ import re
 from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+from uuid import uuid4
 
+import requests
 import yaml
 
 from core.evaluation import validate_manifest
@@ -86,7 +88,7 @@ def load_split(spec, split):
     return rows
 
 
-def ensure_image(spec, image):
+def ensure_image(spec, image, *, max_bytes=10_000_000):
     if not re.fullmatch(r"VN_\d+\.(?:jpg|jpeg|png|webp)", image, re.IGNORECASE):
         raise ValueError("Unexpected image path")
     target = directory(spec) / "images" / image
@@ -98,7 +100,31 @@ def ensure_image(spec, image):
     ):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(previous.read_bytes())
-    return download(base_url(spec) + "images/" + image, target, 10_000_000)
+    if target.is_file():
+        if target.stat().st_size > max_bytes:
+            raise ValueError("Cached evaluation image exceeded size limit")
+        return target.read_bytes()
+    # Stream bounded public dataset bytes. TLS validation stays enabled.
+    with requests.get(
+        base_url(spec) + "images/" + image,
+        headers={"User-Agent": "HeritageVQA-evaluation/1.0"},
+        stream=True,
+        timeout=(15, 45),
+    ) as response:
+        response.raise_for_status()
+        content = bytearray()
+        for chunk in response.iter_content(65536):
+            content.extend(chunk)
+            if len(content) > max_bytes:
+                raise ValueError("Evaluation image download exceeded size limit")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + "." + uuid4().hex + ".download")
+    try:
+        temporary.write_bytes(content)
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return bytes(content)
 
 
 def prepare_manifest(spec, split, *, selected_ids=None, download_images=False, output_name=None):

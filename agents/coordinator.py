@@ -58,6 +58,7 @@ Hãy quan sát ảnh kỹ lưỡng, định danh sơ bộ di tích/công trình 
         system = COORDINATOR_SYSTEM_PROMPT
         if self.llm.config.accuracy.enabled:
             system += "\nChế độ dựa trên bằng chứng: giữ plan_reasoning và focus_directives ngắn, không nhét đáp án hay niên đại đoán sẵn vào kế hoạch. Tên ứng viên ngắn, tên quần thể/địa phương là qualifier, không coi hai biến thể tên là hai công trình. Không chép/phiên âm/dịch chữ Hán–Nôm hay dùng chúng như dữ kiện chắc chắn; regions chỉ dành cho chữ Quốc ngữ/Latin thực sự cần đọc. Không suy thành phần vật liệu hay loại đá từ ảnh."
+            system += "\nidentity chỉ cho tên/danh tính địa điểm, không cho tỉnh/quốc gia/xếp hạng hoặc thuộc tính. Các câu đó dùng mixed/historical và giữ đúng thuộc tính được hỏi. Câu hỏi suy luận từ các tiền đề đã nêu vẫn giữ câu hỏi quan hệ; không biến nó thành yêu cầu xác nhận tên trong ảnh."
             system += "\nGiữ nguyên loại đối tượng người dùng hỏi: không mở rộng cột cờ sang cột điện/chống sét chỉ vì giống hình. candidates chỉ gồm đối tượng nhận diện, không đưa quốc gia/số lượng/giá trị đáp án vào đó. Với tên đã nêu trong câu hỏi, tách tra cứu sự kiện về chủ thể đó khỏi việc chứng minh ảnh chụp đúng chủ thể. Câu hỏi quan hệ như gần nhất → loại hình cần tách các bước nhưng phải giữ điều kiện gần nhất và phạm vi so sánh."
         raw_response, meta = self.llm.call_llm(
             prompt=prompt,

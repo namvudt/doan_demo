@@ -1,0 +1,443 @@
+{
+  "analysis_date": "2026-11-30",
+  "evaluation_flow_unchanged": {
+    "scripts/evaluate.py": true,
+    "scripts/evaluation_job.py": true,
+    "scripts/viettravel.py": true,
+    "core/evaluation.py": true,
+    "core/evaluation_runtime.py": true,
+    "config/evaluation/viettravel-adapted.yaml": true,
+    "config/evaluation/viettravel-pacing.yaml": true
+  },
+  "independent_benchmark": false,
+  "local_offline_tests": 528,
+  "jobs": {
+    "viettravel-system-regression-v2": {
+      "engine_hash": "846e7cd3b27da87614d839e20926f701013ff55f528814bc5559262cb452dd30",
+      "profile_hash": "d242f4f0a50bf74d8881b4a1ee6c984c23685735dc0b7da024fa2d82d93c69db",
+      "manifest_hash": "f56dbbac1b1c358e66fb968e548bed57f981dde9f69d5827b327eca208f69993",
+      "summary": {
+        "evaluation_status": "upstream_reference_diagnostics_not_human_verified",
+        "completed_cases": 4,
+        "total_cases": 4,
+        "provider_calls": 14,
+        "credential_fallback_requests": 0,
+        "technical_failures": 1,
+        "total_tokens_with_usage": 41931,
+        "logical_calls_with_usage": 12,
+        "by_dataset_source": {
+          "kg_generated": {
+            "cases": 1,
+            "technical_failures": 0,
+            "answer_statuses": {
+              "answered": 1
+            }
+          },
+          "original": {
+            "cases": 1,
+            "technical_failures": 1,
+            "answer_statuses": {
+              "verification_unavailable": 1
+            }
+          },
+          "graph_generated": {
+            "cases": 2,
+            "technical_failures": 0,
+            "answer_statuses": {
+              "needs_clarification": 2
+            }
+          }
+        },
+        "answer_statuses": {
+          "answered": 1,
+          "verification_unavailable": 1,
+          "needs_clarification": 2
+        },
+        "cases_not_known_exposed_attempted": 0,
+        "upstream_split": "test",
+        "note": "String agreement only; failed cases score zero. Source URL checks cannot prove image/entity independence. No human-reviewed accuracy claim."
+      },
+      "provider_errors": [
+        {
+          "request": 5,
+          "status": "error",
+          "provider_status_code": 504
+        },
+        {
+          "request": 3,
+          "status": "error"
+        }
+      ]
+    },
+    "viettravel-system-regression-v3": {
+      "engine_hash": "576c365d6477ebc03f2464c8260bd49df34e59c1ab1f3e30b8cb4c6c3e31d361",
+      "profile_hash": "d242f4f0a50bf74d8881b4a1ee6c984c23685735dc0b7da024fa2d82d93c69db",
+      "manifest_hash": "b545f1332bd3903a4830f83af5cedd749b902e490289d2c4d1e3ac9d9f9f8de8",
+      "summary": {
+        "evaluation_status": "upstream_reference_diagnostics_not_human_verified",
+        "completed_cases": 2,
+        "total_cases": 2,
+        "provider_calls": 8,
+        "credential_fallback_requests": 0,
+        "technical_failures": 0,
+        "total_tokens_with_usage": 26537,
+        "logical_calls_with_usage": 8,
+        "by_dataset_source": {
+          "original": {
+            "cases": 1,
+            "technical_failures": 0,
+            "answer_statuses": {
+              "answered": 1
+            }
+          },
+          "graph_generated": {
+            "cases": 1,
+            "technical_failures": 0,
+            "answer_statuses": {
+              "needs_clarification": 1
+            }
+          }
+        },
+        "answer_statuses": {
+          "answered": 1,
+          "needs_clarification": 1
+        },
+        "cases_not_known_exposed_attempted": 0,
+        "upstream_split": "test",
+        "note": "String agreement only; failed cases score zero. Source URL checks cannot prove image/entity independence. No human-reviewed accuracy claim."
+      },
+      "provider_errors": []
+    }
+  },
+  "live_attempts": 6,
+  "unique_questions": 4,
+  "total_provider_requests_in_retests": 22,
+  "http_429": 0,
+  "http_503": 0,
+  "http_504": 1,
+  "latest_case_diagnostics": {
+    "cases": 4,
+    "sum_case_seconds": 618.1560000000172,
+    "provider_calls": 16,
+    "tokens_with_usage": 53631,
+    "cases_with_agent_errors": 0
+  },
+  "paired_cases": [
+    {
+      "case_id": "kg_Q10748819_VN_005454_4",
+      "question": "Từ việc Chợ Đà Lạt nằm ở Đà Lạt và Đà Lạt nằm trong Lâm Đồng, có thể suy ra Chợ Đà Lạt thuộc tỉnh nào?",
+      "before": {
+        "status": "reviewed",
+        "answer_status": "answered",
+        "final_response": "Công trình trong ảnh có thể là Chợ Đà Lạt, dựa trên các đặc điểm nhìn thấy.",
+        "duration_seconds": 167.85899999999992,
+        "provider_calls": 4,
+        "tokens_with_usage": 13368,
+        "agent_errors": [],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": "Chợ Đà Lạt",
+          "status": "probable",
+          "gate_errors": []
+        },
+        "clarification": null,
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 0
+      },
+      "first_regression": {
+        "status": "reviewed",
+        "answer_status": "answered",
+        "final_response": "- Theo các dữ kiện trong câu hỏi, Chợ Đà Lạt thuộc tỉnh Lâm Đồng.",
+        "duration_seconds": 236.76500000001397,
+        "provider_calls": 4,
+        "tokens_with_usage": 12862,
+        "agent_errors": [],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": "Chợ Đà Lạt",
+          "status": "probable",
+          "gate_errors": []
+        },
+        "clarification": null,
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 5085132
+      },
+      "final_live": null,
+      "latest_live_job": "viettravel-system-regression-v2",
+      "validation_scope": "First live regression plus final-code offline replay"
+    },
+    {
+      "case_id": "VN_003555_q1",
+      "question": "Tòa nhà chính trong hình có màu gì?",
+      "before": {
+        "status": "failed",
+        "answer_status": "verification_unavailable",
+        "final_response": null,
+        "duration_seconds": 50.0619999999999,
+        "provider_calls": 2,
+        "tokens_with_usage": 3040,
+        "agent_errors": [
+          {
+            "node": "visual",
+            "error_type": "ReadError",
+            "error_code": "internal_error",
+            "error_category": "technical",
+            "retryable": false
+          }
+        ],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": null,
+          "status": null,
+          "gate_errors": null
+        },
+        "clarification": null,
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 0
+      },
+      "first_regression": {
+        "status": "failed",
+        "answer_status": "verification_unavailable",
+        "final_response": null,
+        "duration_seconds": 90.78100000001723,
+        "provider_calls": 1,
+        "tokens_with_usage": 0,
+        "agent_errors": [
+          {
+            "node": "coordinate",
+            "error_type": "RuntimeError",
+            "error_code": "provider_unavailable",
+            "error_category": "technical",
+            "retryable": true,
+            "provider_status_code": 504
+          }
+        ],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": null,
+          "status": null,
+          "gate_errors": null
+        },
+        "clarification": null,
+        "candidate_count": 0,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 320698
+      },
+      "final_live": {
+        "status": "reviewed",
+        "answer_status": "answered",
+        "final_response": "- Tòa nhà chính trong hình có tường màu trắng.",
+        "duration_seconds": 102.92200000002049,
+        "provider_calls": 4,
+        "tokens_with_usage": 11350,
+        "agent_errors": [],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": "Bảo tàng Dân tộc học Việt Nam",
+          "status": "probable",
+          "gate_errors": []
+        },
+        "clarification": null,
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 962094
+      },
+      "latest_live_job": "viettravel-system-regression-v3",
+      "validation_scope": "Live final code"
+    },
+    {
+      "case_id": "graph_Q6941045_VN_004794_1",
+      "question": "Trong số các điểm đến được liệt kê, nơi nào ở gần công trình trong ảnh nhất?",
+      "before": {
+        "status": "insufficient_evidence",
+        "answer_status": "needs_clarification",
+        "final_response": "\nChưa đủ căn cứ cho: Công trình xuất hiện trong ảnh là di tích hay bảo tàng nào?; Trong số các điểm đến được liệt kê, nơi nào ở gần công trình trong ảnh nhất?\n\nBạn có thể cho biết tên/địa điểm công trình, chọn ứng viên phù hợp hoặc gửi thêm ảnh toàn cảnh/bảng tên rõ hơn?",
+        "duration_seconds": 144.98399999999992,
+        "provider_calls": 5,
+        "tokens_with_usage": 19383,
+        "agent_errors": [],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": null,
+          "status": "ambiguous",
+          "gate_errors": [
+            "recognition_candidate_unresolved"
+          ]
+        },
+        "clarification": {
+          "clarification_id": "clarification_6642b33026f1b5fbdc4c",
+          "revision": 1,
+          "reason": "entity_ambiguous",
+          "question": "Bạn có thể cho biết tên/địa điểm công trình, chọn ứng viên phù hợp hoặc gửi thêm ảnh toàn cảnh/bảng tên rõ hơn?",
+          "options": [
+            "Bảo tàng Lịch sử Thành phố Hồ Chí Minh",
+            "Bảo tàng Lịch sử TP. Hồ Chí Minh"
+          ],
+          "rounds": 0
+        },
+        "candidate_count": 2,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 0
+      },
+      "first_regression": {
+        "status": "insufficient_evidence",
+        "answer_status": "needs_clarification",
+        "final_response": "\nChưa đủ căn cứ cho: Công trình trong ảnh là địa điểm nào?; Trong các điểm đến được so sánh, điểm nào có vị trí gần công trình này nhất?\n\nBạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+        "duration_seconds": 153.71900000001187,
+        "provider_calls": 5,
+        "tokens_with_usage": 14837,
+        "agent_errors": [],
+        "optional_disambiguation_error": "RuntimeError",
+        "recognition": {
+          "name": null,
+          "status": "ambiguous",
+          "gate_errors": [
+            "recognition_candidate_unresolved"
+          ]
+        },
+        "clarification": {
+          "clarification_id": "clarification_6642b33026f1b5fbdc4c",
+          "revision": 1,
+          "reason": "missing_evidence",
+          "question": "Bạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+          "options": [],
+          "rounds": 0
+        },
+        "candidate_count": 2,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 15631084
+      },
+      "final_live": {
+        "status": "reviewed",
+        "answer_status": "needs_clarification",
+        "final_response": "Công trình trong ảnh có thể là Bảo tàng Lịch sử Thành phố Hồ Chí Minh, dựa trên các đặc điểm nhìn thấy.\n- Công trình trong ảnh có kiến trúc mái ngói màu xanh lá và đỏ, cột vuông sáng màu, có bậc thềm và lối đi dành cho người khuyết tật phía trước.\n- Trên tường công trình có bảng sơ đồ ghi chữ BẢNG HƯỚNG DẪN THAM QUAN / DIRECTION OF THE VISIT.\n\nChưa đủ căn cứ cho: Trong số các điểm đến được liệt kê, nơi nào nằm gần công trình này nhất?\n\nBạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+        "duration_seconds": 142.78099999998813,
+        "provider_calls": 4,
+        "tokens_with_usage": 15187,
+        "agent_errors": [],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": "Bảo tàng Lịch sử Thành phố Hồ Chí Minh",
+          "status": "probable",
+          "gate_errors": []
+        },
+        "clarification": {
+          "clarification_id": "clarification_6642b33026f1b5fbdc4c",
+          "revision": 1,
+          "reason": "missing_evidence",
+          "question": "Bạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+          "options": [],
+          "rounds": 0
+        },
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 11723313
+      },
+      "latest_live_job": "viettravel-system-regression-v3",
+      "validation_scope": "Live final code"
+    },
+    {
+      "case_id": "graph_Q586985_VN_002896_3",
+      "question": "Trong số các địa điểm được biết đến, nơi nào ở gần địa danh này nhất?",
+      "before": {
+        "status": "insufficient_evidence",
+        "answer_status": "needs_clarification",
+        "final_response": "\nChưa đủ căn cứ cho: Địa danh trong ảnh là địa điểm nào?; Trong số các địa điểm được biết đến, nơi nào ở gần địa danh này nhất?\n\nBạn có thể cho biết tên/địa điểm công trình, chọn ứng viên phù hợp hoặc gửi thêm ảnh toàn cảnh/bảng tên rõ hơn?",
+        "duration_seconds": 336.34299999999985,
+        "provider_calls": 6,
+        "tokens_with_usage": 22081,
+        "agent_errors": [
+          {
+            "node": "knowledge",
+            "error_type": "RuntimeError",
+            "error_code": "provider_unavailable",
+            "error_category": "technical",
+            "retryable": true,
+            "provider_status_code": 504
+          }
+        ],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": null,
+          "status": "unrecognized",
+          "gate_errors": [
+            "recognition_distinctive_basis_required"
+          ]
+        },
+        "clarification": {
+          "clarification_id": "clarification_9ece16706236431faf54",
+          "revision": 1,
+          "reason": "entity_ambiguous",
+          "question": "Bạn có thể cho biết tên/địa điểm công trình, chọn ứng viên phù hợp hoặc gửi thêm ảnh toàn cảnh/bảng tên rõ hơn?",
+          "options": [
+            "Vườn quốc gia Tràm Chim"
+          ],
+          "rounds": 0
+        },
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 1,
+        "recovery_rounds": 1,
+        "image_transport_bytes_recorded": 0
+      },
+      "first_regression": {
+        "status": "reviewed",
+        "answer_status": "needs_clarification",
+        "final_response": "Công trình trong ảnh có thể là Vườn quốc gia Tràm Chim, dựa trên các đặc điểm nhìn thấy.\n- Hình ảnh thể hiện cánh đồng cỏ ngập nước, đầm lầy với đàn chim màu trắng đang bay và đậu.\n\nChưa đủ căn cứ cho: Trong số các địa điểm nổi tiếng lân cận, nơi nào nằm gần địa danh này nhất?\n\nBạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+        "duration_seconds": 135.68799999999464,
+        "provider_calls": 4,
+        "tokens_with_usage": 14232,
+        "agent_errors": [],
+        "optional_disambiguation_error": null,
+        "recognition": {
+          "name": "Vườn quốc gia Tràm Chim",
+          "status": "probable",
+          "gate_errors": []
+        },
+        "clarification": {
+          "clarification_id": "clarification_9ece16706236431faf54",
+          "revision": 1,
+          "reason": "missing_evidence",
+          "question": "Bạn muốn so sánh trong danh sách địa điểm nào, hoặc trong khu vực/bán kính nào? Cần xác định phạm vi để kiểm tra địa điểm gần nhất và loại hình của nó.",
+          "options": [],
+          "rounds": 0
+        },
+        "candidate_count": 1,
+        "context_candidate_count": 0,
+        "knowledge_call_count": 0,
+        "recovery_rounds": 0,
+        "image_transport_bytes_recorded": 1133775
+      },
+      "final_live": null,
+      "latest_live_job": "viettravel-system-regression-v2",
+      "validation_scope": "First live regression plus final-code offline replay"
+    }
+  ],
+  "limitations": [
+    "Previously inspected development cases, not an independent accuracy measurement.",
+    "Latest-case table mixes live job versions explicitly; two final-code cases are live and other successful cases have offline replay.",
+    "Provider timing and stochastic generation differ; no controlled latency or accuracy gain claim.",
+    "One Coordinator504 and one optional Visual disambiguation error occurred in the first regression; previous failures remain recorded.",
+    "Remaining generic-scene identity confidence depends on model judgments and needs independently reviewed data.",
+    "Original evaluation runner/scorer/pacing are unchanged. No full benchmark run was started."
+  ]
+}

@@ -1,6 +1,7 @@
 """Per-question coverage based on checked claims and separate recognition evidence."""
 
 from core.evidence import SlotResult
+from core.intent import recognition_answers_slot
 
 
 def slot_results(
@@ -33,8 +34,9 @@ def slot_results(
         if identifier in unsupported:
             status, reasons, supported, ids = "unsupported", ["unsupported_request"], [], []
         elif slot["evidence_type"] == "identity" and recognition is not None:
-            status = "answered" if identity_covered else "unanswered"
-            if identity_covered:
+            slot_recognized = identity_covered and recognition_answers_slot(slot)
+            status = "answered" if slot_recognized else "unanswered"
+            if slot_recognized:
                 ids = recognition.get("evidence_ids", [])
             else:
                 supported, ids = [], []

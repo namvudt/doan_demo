@@ -10,7 +10,13 @@ from urllib.parse import quote, quote_plus
 
 import requests
 
-from core.entities import DEFAULT_CATALOG, EntityCatalog, mentions
+from core.entities import (
+    DEFAULT_CATALOG,
+    EntityCatalog,
+    canonical_entity_name,
+    entity_name_key,
+    mentions,
+)
 from core.evidence import normalized_text, stable_id
 from core.observability import trace_operation
 from core.relations import country_relation_signal
@@ -121,7 +127,7 @@ def retrieval_plan(monument_hint, query, policy, catalog, *, subject=None, relat
         )
     if not enabled:
         relation = None
-    selected_subject = (
+    selected_subject = canonical_entity_name(
         subject
         or (country_question_subject(query) if relation == "country" else None)
         or monument_hint.strip()
@@ -308,7 +314,7 @@ class HeritageSearchEngine:
             )
             titles.sort(
                 key=lambda title: (
-                    normalized_text(title) in {normalized_text(term) for term in entity_terms},
+                    entity_name_key(title) in {entity_name_key(term) for term in entity_terms},
                     mentions(title, entity_terms),
                     mentions(title, parents),
                     bool(re.search(r"\b(?:chua|den|di tich)\b", normalized_text(title))),

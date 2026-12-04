@@ -218,7 +218,7 @@ class OCROutput(Contract):
 
 class Evidence(Contract):
     evidence_id: str
-    kind: Literal["visual", "ocr", "source"]
+    kind: Literal["visual", "ocr", "source", "premise"]
     text: str
     source_id: str | None = None
     region_id: str | None = None
@@ -237,7 +237,8 @@ class Quotation(Contract):
 class AssessedClaim(Contract):
     slot_id: str
     text: str = Field(min_length=1, max_length=2000)
-    kind: Literal["visual", "historical", "interpretation", "identity"]
+    answer_text: str | None = Field(default=None, min_length=1, max_length=2000)
+    kind: Literal["visual", "visual_inference", "historical", "interpretation", "identity"]
     verdict: Literal["supported", "contradicted", "insufficient", "not_assessable"]
     evidence_ids: list[str] = Field(default_factory=list, max_length=20)
     quotations: list[Quotation] = Field(default_factory=list, max_length=10)
@@ -308,6 +309,8 @@ class EvidenceReview(Contract):
 
 def validate_review_contract(review, slots):
     """Check the verifier's semantic response contract before accepting or repairing it."""
+    from core.intent import recognition_answers_slot
+
     allowed = {slot["slot_id"]: slot for slot in slots}
     errors, seen = [], set()
     for assessment in review.slot_assessments:
@@ -318,7 +321,13 @@ def validate_review_contract(review, slots):
             errors.append("duplicate_assessment_slot:" + identifier)
         seen.add(identifier)
         if assessment.status == "complete" and identifier in allowed:
-            if allowed[identifier]["evidence_type"] != "identity" and not any(
+            recognition_answer = (
+                recognition_answers_slot(allowed[identifier])
+                and review.recognition is not None
+                and review.recognition.status in {"probable", "recognized"}
+                and review.recognition.entity_id is not None
+            )
+            if not recognition_answer and not any(
                 claim.slot_id == identifier and claim.verdict == "supported"
                 for claim in review.claims
             ):
@@ -574,6 +583,84 @@ def claim_risks(text, policy):
     return risks
 
 
+def _visual_inference_errors(claim, slot, refs, risks, *, min_quote_chars):
+    """Allow only a tentative, broad court-use inference from quoted visible markings.
+
+    This deliberately small rule does not turn model-labelled interpretations into
+    visual facts. Historical use, named sports, materials, and other purposes still
+    need their normal evidence path. Rationale belongs in explanation/quotations;
+    the conclusion must stay within the accepted broad use statement.
+    """
+    question = normalized_text(slot.get("question", ""))
+    text = normalized_text(claim["text"])
+    errors = []
+    purpose_question = re.search(
+        r"\b(?:muc dich|cong dung|su dung|dung de|dung cho|hoat dong gi|hoat dong nao|"
+        r"used for|use of|purpose|activities|activity)\b",
+        question,
+    )
+    historical_question = re.search(
+        r"\b(?:lich su|su kien|truoc day|ngay xua|thoi xua|thoi ky|trieu dai|"
+        r"ban dau|nguyen thuy|xay dung|khoi dung|trung tu|tai dung|nam nao|"
+        r"history|historical|historic|formerly|originally|original purpose|"
+        r"built|construction|restoration|[12]\d{3})\b",
+        question,
+    )
+    if (
+        slot.get("evidence_type") not in {"visual", "mixed"}
+        or not purpose_question
+        or historical_question
+    ):
+        errors.append("visual_inference_intent_mismatch")
+    uncertain = re.search(r"\b(?:co the|duong nhu|may|might|could|likely|appears|seems)\b", text)
+    if not uncertain:
+        errors.append("visual_inference_uncertainty_required")
+    # Full-match a small vocabulary rather than accepting an arbitrary assertion
+    # merely because it includes a hedge and the word "sport".
+    vietnamese = (
+        r"(?:(?:khu vuc|khoang san|san|noi|khong gian|dia diem)(?: nay| trong anh)? )?"
+        r"(?:co the|duong nhu) (?:la noi |la khu vuc |duoc )?"
+        r"(?:(?:su dung|dung) (?:cho|de|vao) |cho |de |phuc vu |choi )?"
+        r"(?:(?:cac |nhung )?hoat dong )?"
+        r"(?:the thao(?:(?: hoac| va) (?:vui choi|giai tri))?|"
+        r"(?:vui choi|giai tri)(?:(?: hoac| va) the thao)?)"
+    )
+    english = (
+        r"(?:(?:this|the) (?:area|court|space|place|courtyard) )?"
+        r"(?:may|might|could|likely) (?:be )?"
+        r"(?:(?:used|intended) for |support |serve )?"
+        r"(?:sports?(?:(?: or| and) (?:recreation|recreational activities|play))?|"
+        r"(?:recreation|recreational activities|play)(?:(?: or| and) sports?)?)"
+        r"(?: activities)?"
+    )
+    if risks or not (re.fullmatch(vietnamese, text) or re.fullmatch(english, text)):
+        errors.append("visual_inference_scope_unsupported")
+    visual_refs = {item.evidence_id: item for item in refs if item.kind == "visual"}
+    if not visual_refs or any(item.kind != "visual" for item in refs):
+        errors.append("image_evidence_required")
+    errors.extend(error for item in visual_refs.values() for error in item.grounding_errors)
+    quotes = [
+        quote["quote"]
+        for quote in claim["quotations"]
+        if quote["evidence_id"] in visual_refs
+        and len(quote["quote"].strip()) >= min_quote_chars
+        and quote["quote"] in visual_refs[quote["evidence_id"]].text
+    ]
+    if not quotes:
+        errors.append("visual_inference_quote_required")
+    visible = normalized_text(" ".join(quotes))
+    surface = re.search(r"\b(?:san|mat nen|court|courtyard|playground|ground|paved area)\b", visible)
+    markings = re.search(
+        r"\b(?:vach ke|duong ke|vach son|duong son|markings|painted lines|"
+        r"marked lines|boundary lines)\b",
+        visible,
+    )
+    negative = re.search(r"\b(?:khong|chua|not|no|without|unclear)\b", visible)
+    if not (surface and markings) or negative:
+        errors.append("visual_inference_basis_missing")
+    return errors
+
+
 def check_claims(
     review,
     evidence,
@@ -587,6 +674,14 @@ def check_claims(
     question_subject=None,
 ):
     """Validate citations and exact quotations in addition to the model's semantic verdict."""
+    from core.intent import (
+        answer_kind,
+        inference_answers_slot,
+        location_premise_inference,
+        recognition_answers_slot,
+    )
+    from core.questions import is_nearest_query, nearest_scope_missing
+
     registry = {e["evidence_id"]: Evidence.model_validate(e) for e in evidence}
     allowed_slots = {slot["slot_id"]: slot for slot in slots}
     checked = []
@@ -602,6 +697,48 @@ def check_claims(
             and policy.claim_policy.require_source_for_specific_materials
         ) or ("historical_date" in risks and policy.claim_policy.require_source_for_dates)
         refs = [registry[key] for key in claim["evidence_ids"] if key in registry]
+        slot = allowed_slots.get(claim["slot_id"], {})
+        if claim["kind"] == "identity" and (
+            slot.get("evidence_type") != "identity" or not recognition_answers_slot(slot)
+        ):
+            reasons.append("claim_slot_type_mismatch")
+        if slot.get("evidence_type") == "identity" and answer_kind(slot.get("question", "")) in {
+            "knowledge",
+            "visual",
+        }:
+            reasons.append("claim_slot_type_mismatch")
+        inference = (
+            location_premise_inference(original_question or "", policy.entity_catalog)
+            if getattr(policy.questions, "allow_explicit_premise_inference", False)
+            else None
+        )
+        premise_refs = [e for e in refs if e.kind == "premise"]
+        conditional = bool(
+            inference
+            and claim["kind"] == "interpretation"
+            and claim["text"] == inference["conclusion"]
+            and inference_answers_slot(inference, slot)
+            and len(premise_refs) == 1
+            and len(refs) == 1
+            and premise_refs[0].text == inference["premise"]
+            and any(
+                q.evidence_id == premise_refs[0].evidence_id and q.quote == inference["premise"]
+                for q in proposed.quotations
+            )
+        )
+        if premise_refs and not conditional:
+            reasons.append("invalid_premise_inference")
+        visual_inference = False
+        if claim["kind"] == "visual_inference":
+            inference_errors = _visual_inference_errors(
+                claim, slot, refs, risks, min_quote_chars=policy.min_quote_chars
+            )
+            reasons.extend(inference_errors)
+            visual_inference = not inference_errors
+        if is_nearest_query(slot.get("question", ""), policy.questions) and nearest_scope_missing(
+            original_question or slot.get("question", ""), policy.questions
+        ):
+            reasons.append("nearest_scope_required")
         if claim["slot_id"] not in allowed_slots:
             reasons.append("unknown_slot")
         if (
@@ -610,9 +747,9 @@ def check_claims(
             or len(claim["evidence_ids"]) != len(set(claim["evidence_ids"]))
         ):
             reasons.append("unregistered_evidence")
-        if (
+        if not conditional and not visual_inference and (
             factual_risk
-            or claim["kind"] in {"historical", "interpretation"}
+            or claim["kind"] in {"historical", "interpretation", "visual_inference"}
             or allowed_slots.get(claim["slot_id"], {}).get("evidence_type")
             in {"historical", "mixed"}
         ):
@@ -669,6 +806,7 @@ def check_claims(
                     relation_question = (
                         slot_question
                         if question_relation(slot_question, relation_rules)
+                        or len(allowed_slots) > 1
                         else original_question or slot_question
                     )
 
