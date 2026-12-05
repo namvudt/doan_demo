@@ -128,6 +128,50 @@ mọi dữ kiện đều chính xác. [Kiến trúc](ARCHITECTURE.md) · [Sơ đ
 - Thử 3 câu VietTravelVQA với Gemini, có khoảng nghỉ và dừng khi 429: [evaluation nhỏ](docs/evaluation-smoke.md).
 - Job nền VietTravelVQA, mẫu validation và cách theo dõi: [hướng dẫn job](docs/viettravel-evaluation-job.md).
 
+## Đánh giá và Tái đánh giá (OWLViz & VietTravel)
+
+### 1. Điều kiện chuẩn bị
+- Khai báo biến môi trường trong `.env` (khóa Gemini API hoặc `GOOGLE_APPLICATION_CREDENTIALS` cho Vertex AI `vertexai=True`).
+- Với **OWLViz**, đặt repo `VizInspector` nằm cùng cấp với `doan_demo` (`../VizInspector/` gồm `data/data_to_submit.csv`, `data/owlviz_manifest.json`, `data/images/` và `scripts/scorer.py`).
+
+### 2. Chạy và tái đánh giá OWLViz (`248` mẫu)
+
+```powershell
+# Kiểm thử nhanh luồng công cụ thị giác (offline, không gọi model thật)
+uv run --locked pytest tests/test_visual_inspection_owlviz.py
+
+# Chạy thử trên tập 30 mẫu phát triển (dev30) với cấu hình Hybrid
+uv run --locked python -m scripts.owlviz_eval_248 --mode dev30 `
+  --config config/evaluation/owlviz-multiagent-v1-hybrid.yaml `
+  --out-dir reports/evaluation/owlviz-dev30-hybrid --workers 2
+
+# Chạy đầy đủ 248 mẫu OWLViz với cấu hình Hybrid (hỗ trợ resume tự động nếu chạy lại cùng --out-dir)
+uv run --locked python -m scripts.owlviz_eval_248 --mode full248 `
+  --config config/evaluation/owlviz-multiagent-v1-hybrid.yaml `
+  --out-dir reports/evaluation/owlviz-hybrid-rerun --workers 2
+```
+
+- **Tái đánh giá từ đầu**: truyền một `--out-dir` mới (hoặc xóa `predictions.jsonl` trong thư mục cũ) để tránh dùng lại cache các ca đã chạy thành công.
+- **Đối chiếu cấu hình khác**: thay `--config` bằng `config/evaluation/owlviz-multiagent-v1.yaml` (Full Flash) hoặc `config/evaluation/owlviz-multiagent-v1-flash-lite.yaml` (All Lite).
+- Báo cáo tổng hợp và số liệu đối chiếu lưu tại [docs/evaluation/](docs/evaluation/bao-cao-chuong-4-ket-qua-va-danh-gia-raw.md).
+
+### 3. Chạy và tái đánh giá VietTravel (`1,893` mẫu)
+
+```powershell
+# 1. Khởi tạo job từ định nghĩa cấu hình (ví dụ Multi-Agent v3)
+uv run --locked python -m scripts.evaluation_job create --definition config/evaluation/viettravel-multiagent-full-v3-job.yaml
+
+# 2. Chạy đánh giá (thay <job-dir> bằng đường dẫn job vừa tạo; thêm --resume để chạy tiếp các shard/mẫu còn thiếu)
+uv run --locked python -m scripts.evaluation_job run --live <job-dir>
+uv run --locked python -m scripts.evaluation_job run --live --resume <job-dir>
+
+# 3. Kiểm tra tiến độ và kết quả
+uv run --locked python -m scripts.evaluation_job status <job-dir>
+
+# 4. Chấm LLM Semantic Match sau khi hoàn tất
+uv run --locked python -m scripts.llm_semantic_eval <job-dir>
+```
+
 ## Kiểm tra và tạo lại artifact
 
 ```powershell
