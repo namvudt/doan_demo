@@ -128,6 +128,40 @@ mọi dữ kiện đều chính xác. [Kiến trúc](ARCHITECTURE.md) · [Sơ đ
 - Thử 3 câu VietTravelVQA với Gemini, có khoảng nghỉ và dừng khi 429: [evaluation nhỏ](docs/evaluation-smoke.md).
 - Job nền VietTravelVQA, mẫu validation và cách theo dõi: [hướng dẫn job](docs/viettravel-evaluation-job.md).
 
+## Đánh giá và Tái đánh giá VietTravel (`1,893` mẫu)
+
+### 1. Điều kiện chuẩn bị
+- Cấu hình `.env` với `GEMINI_API_KEY` hoặc `GOOGLE_APPLICATION_CREDENTIALS` (Vertex AI) cho các lượt gọi thật.
+- Các định nghĩa job đánh giá nằm trong `config/evaluation/`:
+  - Multi-Agent v3: `config/evaluation/viettravel-multiagent-full-v3-job.yaml`
+  - Single Gemini-3.5-Flash: `config/evaluation/viettravel-single-flash-job.yaml`
+  - Single Gemini-3.5-Flash-Lite: `config/evaluation/viettravel-single-flash-lite-job.yaml`
+
+### 2. Thực hiện đánh giá & tái đánh giá
+
+```powershell
+# 1. Tạo job mới từ file định nghĩa (tạo thư mục job dưới reports/evaluation/jobs/)
+uv run --locked python -m scripts.evaluation_job create --definition config/evaluation/viettravel-multiagent-full-v3-job.yaml
+
+# Hoặc tái đánh giá trên đúng tập mẫu đã ghim (manifest)
+uv run --locked python -m scripts.evaluation_job create --definition config/evaluation/viettravel-multiagent-full-v3-job.yaml --manifest <manifest.json>
+
+# 2. Chạy đánh giá (thay <job-dir> bằng thư mục job vừa tạo)
+uv run --locked python -m scripts.evaluation_job run --live <job-dir>
+
+# 3. Chạy tiếp / phục hồi các shard còn thiếu hoặc bị lỗi tạm thời (HTTP 429/503)
+uv run --locked python -m scripts.evaluation_job run --live --resume <job-dir>
+
+# 4. Kiểm tra tiến độ và tổng hợp EM / Token F1 / token / độ trễ
+uv run --locked python -m scripts.evaluation_job status <job-dir>
+
+# 5. Chấm điểm LLM Semantic Match trên toàn bộ job
+uv run --locked python -m scripts.llm_semantic_eval <job-dir>
+```
+
+- Để so sánh trực tiếp với mô hình đơn trên cùng quy trình, thay `--definition` ở bước 1 bằng `config/evaluation/viettravel-single-flash-job.yaml` hoặc `config/evaluation/viettravel-single-flash-lite-job.yaml`.
+- Báo cáo tổng hợp kết quả: [reports/evaluation/semantic-match-20261205/viettravel-complete-summary.md](reports/evaluation/semantic-match-20261205/viettravel-complete-summary.md).
+
 ## Kiểm tra và tạo lại artifact
 
 ```powershell
