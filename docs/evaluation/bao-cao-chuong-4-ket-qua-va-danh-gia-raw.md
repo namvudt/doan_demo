@@ -33,14 +33,14 @@ Việc đánh giá đồng thời trên hai bộ dữ liệu mang lại góc nh�
    - **Ý nghĩa đánh giá**: Thống kê thực thi cho thấy **65.3% (`1,237/1,893`)** câu hỏi trong VietTravel chỉ yêu cầu quan sát thị giác trực tiếp một bước, không cần gọi truy xuất tri thức ngoài. Do đó, benchmark này giúp trả lời câu hỏi: *trên một miền dữ liệu giàu yếu tố thị giác một bước, hệ đa tác tử có giữ được độ chính xác tương đương hay vượt VLM đơn hay không, và giá trị gia tăng của kiến trúc đa tác tử nằm ở đâu (tri thức tổng hợp, độ đầy đủ thông tin, bằng chứng kiểm chứng)?*
 
 2. **Bộ dữ liệu OWLViz (`248` câu hỏi — AAMAS 2026)**:
-   - **Bản chất & cấu trúc**: Là benchmark *Open-World Visual Question Answering* (Nguyen et al., AAMAS 2026), được thiết kế có chủ đích để phơi bày các "điểm mù" của VLM hiện đại trong thế giới mở: đọc chữ/chi tiết siêu nhỏ ẩn trong ảnh rộng phân giải cao, đếm mật độ hàng chục vật thể sát nhau dễ đếm nhầm, suy luận vị trí theo ô lưới hoặc thứ tự hàng, trích xuất bảng biểu và cộng trừ chính xác số lớn, phát hiện sai khác/chỉnh sửa ảnh, và kết hợp OCR với tra cứu thông tin web động. Bộ dữ liệu gồm **191 câu hỏi thị giác thuần** và **57 câu hỏi thuộc nhóm bất động sản đòi hỏi đọc chữ từ ảnh kết hợp tra cứu web**.
-   - **Ý nghĩa đánh giá**: Trong bài báo gốc tại AAMAS 2026, ngay cả những VLM thương mại mạnh nhất lẫn các hệ Agentic VLM tiền nhiệm (`HF Agent`, `DynaSaur`, `LLaVa-Plus`) đều đạt điểm rất thấp (`0%–26.6%` Exact Match) vì thiếu khả năng tự kiểm chứng chi tiết nhỏ và dễ gặp lỗi "tự suy đoán" thay vì dùng công cụ. Vì vậy, OWLViz là thước đo trực diện nhất để chứng minh giá trị cốt lõi của cơ chế **điều phối công cụ chuyên biệt và kiểm chéo hai ảnh** trong kiến trúc đề xuất.
+   - **Bản chất & cấu trúc**: Là benchmark *Open-World Visual Question Answering* (Nguyen et al., AAMAS 2026) [1], được thiết kế có chủ đích để phơi bày các "điểm mù" của VLM hiện đại trong thế giới mở: đọc chữ/chi tiết siêu nhỏ ẩn trong ảnh rộng phân giải cao, đếm mật độ hàng chục vật thể sát nhau dễ đếm nhầm, suy luận vị trí theo ô lưới hoặc thứ tự hàng, trích xuất bảng biểu và cộng trừ chính xác số lớn, phát hiện sai khác/chỉnh sửa ảnh, và kết hợp OCR với tra cứu thông tin web động. Bộ dữ liệu gồm **191 câu hỏi thị giác thuần** và **57 câu hỏi thuộc nhóm bất động sản đòi hỏi đọc chữ từ ảnh kết hợp tra cứu web**.
+   - **Ý nghĩa đánh giá**: Trong bài báo gốc tại AAMAS 2026 [1], ngay cả những VLM thương mại mạnh nhất lẫn các hệ Agentic VLM tiền nhiệm (`HF Agent` [5], `DynaSaur` [4], `LLaVa-Plus` [3]) đều đạt điểm rất thấp (`0%–26.6%` Exact Match) vì thiếu khả năng tự kiểm chứng chi tiết nhỏ và dễ gặp lỗi "tự suy đoán" thay vì dùng công cụ. Vì vậy, OWLViz là thước đo trực diện nhất để chứng minh giá trị cốt lõi của cơ chế **điều phối công cụ chuyên biệt và kiểm chéo hai ảnh** trong kiến trúc đề xuất.
 
 ### 2.2 Định nghĩa và ý nghĩa các thước đo đánh giá
 Để phản ánh trung thực cả độ chính xác bề mặt lẫn ngữ nghĩa và hiệu quả vận hành, hệ thống được đánh giá qua 5 chỉ số chính:
 - **Exact Match (EM)**: Tỷ lệ phần trăm câu trả lời trùng khớp hoàn toàn với đáp án chuẩn sau khi chuẩn hóa chữ hoa/thường, khoảng trắng và dấu câu. *Ý nghĩa*: Rất chặt chẽ và công bằng với câu trả lời ngắn, con số, trắc nghiệm hoặc Đúng/Sai; tuy nhiên với câu văn dài nhiều từ, EM có thể chấm sai ngay cả khi ý nghĩa hoàn toàn chính xác.
 - **Token F1**: Chỉ số trung bình điều hòa (F1) dựa trên mức độ trùng lặp từ giữa câu trả lời của hệ thống và đáp án chuẩn. *Ý nghĩa*: Bổ sung cho EM ở các câu trả lời mô tả dài, phản ánh câu trả lời có chứa đúng và đủ các từ khóa cốt lõi hay không.
-- **LLM Semantic Match (LM)**: Tỷ lệ câu trả lời được mô hình giám khảo chấm là **tương đương hoàn toàn về mặt ngữ nghĩa** với đáp án chuẩn *(Zheng et al., 2023)*. *Ý nghĩa*: Khắc phục nhược điểm khắt khe hình thức của EM, đánh giá công bằng khi hai câu diễn đạt khác nhau nhưng cùng một nội dung đúng (ví dụ: `"white"` và `"The roof is white"`, hay `"Núi"` và `"Đó là Núi Sam, thuộc loại hình núi"`).
+- **LLM Semantic Match (LM)**: Tỷ lệ câu trả lời được mô hình giám khảo chấm là **tương đương hoàn toàn về mặt ngữ nghĩa** với đáp án chuẩn theo phương pháp *LLM-as-a-Judge* (Zheng et al., 2023) [2]. *Ý nghĩa*: Khắc phục nhược điểm khắt khe hình thức của EM, đánh giá công bằng khi hai câu diễn đạt khác nhau nhưng cùng một nội dung đúng (ví dụ: `"white"` và `"The roof is white"`, hay `"Núi"` và `"Đó là Núi Sam, thuộc loại hình núi"`).
 - **Tính truy vết bằng chứng**: Tỷ lệ câu trả lời được hệ thống xác nhận có căn cứ rõ ràng từ quan sát ảnh hoặc nguồn tri thức kiểm chứng, hạn chế tình trạng suy đoán vô căn cứ.
 - **Chi phí vận hành (Token / mẫu & Độ trễ trung bình)**: Lượng token tiêu thụ và thời gian phản hồi trung bình (giây/mẫu) để đánh giá mức độ cân bằng giữa chất lượng và tính khả thi thực tế.
 
@@ -126,16 +126,16 @@ Bảng 4 và Hình 4 đặt kết quả của **Hybrid Multi-Agent** bên cạnh
 | Single Gemini-3.5-Flash | 248 mẫu | 31.45% (`78/248`) | 40.32% (`100/248`) |
 | Gemini-2.0-Flash *(Top VLM trong paper)* | Paper OWLViz (203 mẫu) | 26.60% | 28.08% |
 | Gemini-1.5-Pro | Paper OWLViz (203 mẫu) | 23.65% | 25.62% |
-| Llama-3.2-90B-Vision-Instruct *(Top Open VLM)* | Paper OWLViz (203 mẫu) | 21.18% | 26.60% |
-| Molmo-72B-0924 | Paper OWLViz (203 mẫu) | 20.69% | 28.08% |
+| Llama-3.2-90B-Vision-Instruct *(Top Open VLM)* [6] | Paper OWLViz (203 mẫu) | 21.18% | 26.60% |
+| Molmo-72B-0924 [7] | Paper OWLViz (203 mẫu) | 20.69% | 28.08% |
 | Single Gemini-3.5-Flash-Lite | 248 mẫu | 20.56% (`51/248`) | 34.68% (`86/248`) |
 | Qwen2.5-VL-72B-Instruct | Paper OWLViz (203 mẫu) | 19.21% | 24.63% |
 | GPT-4o (`2024-11-20`) | Paper OWLViz (203 mẫu) | 18.72% | 24.63% |
 | Claude-3.5-Sonnet | Paper OWLViz (203 mẫu) | 15.27% | 19.70% |
-| **HF Agent** *(Top Agentic VLM trong paper)* | Paper OWLViz (100 mẫu) | **13.00%** | **14.00%** |
-| **DynaSaur (w/ incentive, GPT-4o)** | Paper OWLViz (100 mẫu) | **11.00%** | **19.00%** |
-| **DynaSaur (w/o incentive, GPT-4o)** | Paper OWLViz (100 mẫu) | **9.00%** | **23.00%** |
-| **LLaVa-Plus** | Paper OWLViz (100 mẫu) | **0.00%** | **2.50%** |
+| **HF Agent** *(Top Agentic VLM trong paper)* [5] | Paper OWLViz (100 mẫu) | **13.00%** | **14.00%** |
+| **DynaSaur (w/ incentive, GPT-4o)** [4] | Paper OWLViz (100 mẫu) | **11.00%** | **19.00%** |
+| **DynaSaur (w/o incentive, GPT-4o)** [4] | Paper OWLViz (100 mẫu) | **9.00%** | **23.00%** |
+| **LLaVa-Plus** [3] | Paper OWLViz (100 mẫu) | **0.00%** | **2.50%** |
 
 ![Hình 4. Đối chiếu OWLViz với VLM đơn và Các Agent công bố tại AAMAS 2026](figures/fig4_2_owlviz_vs_aamas2026.png)
 *Hình 4. Biểu đồ xếp hạng Official EM và LLM Semantic Match trên benchmark OWLViz: Hybrid Multi-Agent vượt xa cả VLM đơn cùng thế hệ lẫn toàn bộ các hệ VLM và Agentic VLM đã công bố tại AAMAS 2026.*
@@ -180,25 +180,10 @@ Bảng 5 và Hình 5 phân rã kết quả trên OWLViz theo định dạng câu
 
 ## Tài liệu tham khảo (References)
 
-1. Antol, S., Agrawal, A., Lu, J., Mitchell, M., Batra, D., Zitnick, C. L., & Parikh, D. (2015). *VQA: Visual Question Answering*. In Proceedings of the IEEE International Conference on Computer Vision (ICCV), pp. 2425–2433.
-2. Chen, Z., Wang, W., Cao, Y., Liu, Y., Gao, Z., Cui, E., ... & Wang, W. (2024). *Expanding Performance Boundaries of Open-Source Multimodal Models with Model, Data, and Test-Time Scaling (InternVL 2.5)*. arXiv preprint arXiv:2412.05271.
-3. Deitke, M., Clark, C., Lee, S., Tripathi, R., Yang, Y., Park, J. S., ... & Farhadi, A. (2024). *Molmo and PixMo: Open Weights and Open Data for State-of-the-Art Multimodal Models*. arXiv preprint arXiv:2409.17146.
-4. Du, Y., Li, S., Torralba, A., Tenenbaum, J. B., & Mordatch, I. (2023). *Improving Factuality and Reasoning in Language Models through Multiagent Debate*. arXiv preprint arXiv:2305.14325.
-5. Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A., Letman, A., ... & Ganapathy, R. (2024). *The Llama 3 Herd of Models*. arXiv preprint arXiv:2407.21783.
-6. Gou, Z., Shao, Z., Gong, Y., Shen, Y., Yang, Y., Duan, N., & Chen, W. (2024). *CRITIC: Large Language Models Can Self-Correct with Tool-Interactive Critiquing*. In International Conference on Learning Representations (ICLR).
-7. Goyal, Y., Khot, T., Summers-Stay, D., Batra, D., & Parikh, D. (2017). *Making the V in VQA Matter: Elevating the Role of Image Understanding in Visual Question Answering*. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), pp. 6904–6913.
-8. Hong, S., Zhuge, M., Chen, J., Zheng, X., Cheng, Y., Zhang, C., ... & Wu, C. (2023). *MetaGPT: Meta Programming for a Multi-Agent Collaborative Framework*. arXiv preprint arXiv:2308.00352.
-9. Ji, Z., Lee, N., Frieske, R., Yu, T., Su, D., Xu, Y., ... & Fung, P. (2023). *Survey of Hallucination in Natural Language Generation*. ACM Computing Surveys, 55(12), 1–38.
-10. Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., ... & Kiela, D. (2020). *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*. Advances in Neural Information Processing Systems (NeurIPS), 33, 9459–9474.
-11. Liu, S., Cheng, H., Liu, H., Zhang, H., Li, F., Ren, T., ... & Zhang, L. (2025). *LLaVA-Plus: Learning to Use Tools for Creating Multimodal Agents*. In European Conference on Computer Vision (ECCV), pp. 126–142. Springer.
-12. Marino, K., Rastegari, M., Farhadi, A., & Mottaghi, R. (2019). *OK-VQA: A Visual Question Answering Benchmark Requiring External Knowledge*. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pp. 3195–3204.
-13. Nguyen, D., Lai, V. D., Yoon, S., Rossi, R. A., Zhao, H., Zhang, R., ... & Bui, T. (2024). *DynaSaur: Large Language Agents Beyond Predefined Actions*. arXiv preprint arXiv:2411.01747.
-14. **Nguyen, T., Nguyen, D., Nguyen, H., Luong, T. D., Dernoncourt, F., Dang, L. H., & Lai, V. D. (2026)**. *OWLViz: An Open-World Benchmark for Visual Question Answering*. In Proceedings of the International Conference on Autonomous Agents and Multiagent Systems (AAMAS 2026) / arXiv preprint arXiv:2503.07631.
-15. Schwenk, D., Khandelwal, A., Clark, C., Marino, K., & Mottaghi, R. (2022). *A-OKVQA: A Benchmark for Visual Question Answering Using World Knowledge*. In European Conference on Computer Vision (ECCV), pp. 146–162.
-16. Surís, D., Menon, S., & Vondrick, C. (2023). *ViperGPT: Visual Inference via Python Execution for Reasoning*. In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV), pp. 11888–11898.
-17. Wang, P., Bai, S., Tan, S., Wang, S., Fan, Z., Bai, J., ... & Lin, J. (2024). *Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution*. arXiv preprint arXiv:2409.12191.
-18. Wu, Q., Bansal, G., Zhang, J., Wu, Y., Li, B., Zhu, E., ... & Wang, C. (2023). *AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation*. arXiv preprint arXiv:2308.08155.
-19. Wu, Z., Chen, X., Pan, Z., Liu, X., Liu, W., Dai, D., ... & Zhang, C. (2024). *DeepSeek-VL2: Mixture-of-Experts Vision-Language Models for Advanced Multimodal Understanding*. arXiv preprint arXiv:2412.10302.
-20. Yang, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., ... & Qiu, J. (2024). *Qwen2.5 Technical Report*. arXiv preprint arXiv:2412.15115.
-21. Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K., & Cao, Y. (2023). *ReAct: Synergizing Reasoning and Acting in Language Models*. In International Conference on Learning Representations (ICLR).
-22. Zheng, L., Chiang, W. L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., ... & Stoica, I. (2023). *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena*. Advances in Neural Information Processing Systems (NeurIPS), 36, 46595–46623.
+1. Nguyen, T., Nguyen, D., Nguyen, H., Luong, T. D., Dernoncourt, F., Dang, L. H., & Lai, V. D. (2026). *OWLViz: An Open-World Benchmark for Visual Question Answering*. AAMAS 2026 / arXiv:2503.07631.
+2. Zheng, L., Chiang, W. L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., ... & Stoica, I. (2023). *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena*. NeurIPS 2023, pp. 46595–46623.
+3. Liu, S., Cheng, H., Liu, H., Zhang, H., Li, F., Ren, T., ... & Zhang, L. (2025). *LLaVA-Plus: Learning to Use Tools for Creating Multimodal Agents*. ECCV 2025, pp. 126–142.
+4. Nguyen, D., Lai, V. D., Yoon, S., Rossi, R. A., Zhao, H., Zhang, R., ... & Bui, T. (2024). *DynaSaur: Large Language Agents Beyond Predefined Actions*. arXiv:2411.01747.
+5. Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K., & Cao, Y. (2023). *ReAct: Synergizing Reasoning and Acting in Language Models*. ICLR 2023.
+6. Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A., Letman, A., ... & Ganapathy, R. (2024). *The Llama 3 Herd of Models*. arXiv:2407.21783.
+7. Deitke, M., Clark, C., Lee, S., Tripathi, R., Yang, Y., Park, J. S., ... & Farhadi, A. (2024). *Molmo and PixMo: Open Weights and Open Data for State-of-the-Art Multimodal Models*. arXiv:2409.17146.
