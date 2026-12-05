@@ -194,3 +194,48 @@ Bảng 5 và Hình 5 phân rã kết quả trên OWLViz theo định dạng câu
 5. Surís, D., Menon, S., & Vondrick, C. (2023). *ViperGPT: Visual Inference via Python Execution for Reasoning*. ICCV 2023, pp. 11888–11898.
 6. Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A., Letman, A., ... & Ganapathy, R. (2024). *The Llama 3 Herd of Models*. arXiv:2407.21783.
 7. Deitke, M., Clark, C., Lee, S., Tripathi, R., Yang, Y., Park, J. S., ... & Farhadi, A. (2024). *Molmo and PixMo: Open Weights and Open Data for State-of-the-Art Multimodal Models*. arXiv:2409.17146.
+
+---
+
+## Phụ lục. Diễn biến Thực thi Chi tiết 3 Ví dụ Minh họa trên OWLViz
+
+Phần phụ lục này trình bày lại theo ngôn ngữ tự nhiên từng bước suy luận, gọi công cụ và kiểm chứng của kiến trúc **Hybrid Multi-Agent** từ nhật ký chạy thực tế trên 3 ví dụ minh họa ở **Hình 6**, kèm đối chiếu trực tiếp với hai mô hình đơn (`Single Flash` và `Single Flash-Lite`) trên cùng mẫu dữ liệu.
+
+### Ví dụ 1. Nhận diện màu chi tiết nhỏ bị nhiễu bối cảnh (*Màu đỉnh mui xe buýt*)
+
+- **Câu hỏi đầu vào**: *"What is the color of the top of the bus's roof? Provide a one-word answer."* (Màu phía trên cùng của mui xe buýt là gì?)
+- **Đáp án chuẩn**: `white` (trắng) | **Kết quả cuối của hệ thống**: `white` *(Đúng — tổng thời gian 24,91 giây; 10.031 token qua 5 lượt gọi)*
+- **Diễn biến từng bước**:
+  - **Bước 1 — Điều phối (`Coordinator`, Flash-Lite, 1.929 token)**: Xác định trọng tâm câu hỏi là thuộc tính trực quan tại vùng `"the bus's roof"`, chọn chiến lược **xác minh thuộc tính** (`attribute_verify`) và không cần kích hoạt tìm kiếm web.
+  - **Bước 2 — Quan sát lượt 1 (`Visual Expert`, Flash — suy nghĩ sâu, 2.072 token, 4,03 giây)**: Khi nhìn toàn cảnh bức ảnh giao thông lớn, xe buýt nằm ở rất xa trên cầu vượt nên mô hình bị nhiễu bởi dải màu đỏ ở thân xe và đưa ra **dự đoán sơ bộ sai là `red`** (mô tả nhầm thành *"xe thân trắng có nóc đỏ"*). Tuy nhiên, tác tử vẫn khoanh được tọa độ vùng xe buýt với diện tích chỉ chiếm khoảng **0,14%** khung hình gốc.
+  - **Bước 3 — Cắt phóng đại bằng Python & Tự kiểm chứng lượt 2 (`Visual Expert`, 2.875 token, 3,69 giây)**: Do vùng quan tâm nhỏ dưới ngưỡng 25% diện tích ảnh, công cụ Python tự động cắt đúng vùng xe buýt ở độ phân giải gốc và phóng đại thành **Ảnh 2**. Khi quan sát đồng thời ảnh toàn cảnh và ảnh phóng to, chuyên gia thị giác tự phát hiện nhầm lẫn trước đó, ghi nhận *"phần thân dưới có băng quảng cáo màu đỏ, nhưng đỉnh mui xe phía trên là màu trắng có sọc xanh"* và **tự sửa đáp án thành `white`**.
+  - **Bước 4 — Tổng hợp (`Aggregator`, Flash-Lite, 289 token)**: Theo quy tắc ưu tiên câu trả lời đã qua kiểm chứng phóng đại thay vì dự đoán sơ bộ ban đầu, bộ tổng hợp chốt bản nháp là `white`.
+  - **Bước 5 — Thẩm định cuối (`Dual-Image Judge`, Flash — suy nghĩ sâu, 2.866 token)**: Kiểm tra độc lập trên cả ảnh gốc lẫn ảnh phóng đại vùng mui xe, xác nhận không có ảo giác thông tin và phê duyệt đáp án cuối cùng `white`.
+- **Đối chiếu mô hình đơn**: Cả `Single Flash` (11,1 giây; 2.239 token) và `Single Flash-Lite` (1,5 giây; 1.277 token) do chỉ nhìn một lượt trên toàn ảnh nên đều mắc đúng lỗi ở Bước 2 và cùng trả lời sai là `red`.
+
+---
+
+### Ví dụ 2. Định vị theo cấu trúc ô có sẵn (*Tìm ô cửa sổ kính chứa hình xe đạp*)
+
+- **Câu hỏi đầu vào**: *"The glass window is partitioned into 12 sections, numbered from 1 to 12, arranged top to bottom and left to right. From which section numbers of the glass window do we see a bicycle in this photo? Provide a numeric answer."* (Cửa sổ kính được chia thành 12 phần đánh số 1–12 từ trên xuống dưới, từ trái sang phải. Ở ô số mấy thấy chiếc xe đạp?)
+- **Đáp án chuẩn**: `12` | **Kết quả cuối của hệ thống**: `12` *(Đúng — tổng thời gian 48,11 giây; 17.267 token tính cả 1 lần tự động thử lại)*
+- **Diễn biến từng bước**:
+  - **Bước 1 — Điều phối (`Coordinator`, Flash-Lite, 1.925 token)**: Nhận diện đây là bài toán **định vị theo lưới/thứ tự** (`ordinal_grid`) với đối tượng cần tìm là `"bicycle"`. Tác tử gợi ý 3 hàng nhưng **không gán cứng số cột**.
+  - **Bước 2 — Chuyển nhánh phân tích cấu trúc & Thử lại tự động (`Visual Expert`, Flash)**: Vì thiếu thông số số cột đầy đủ, hệ thống không áp một lưới nhân tạo cố định lên cả bức ảnh mà giao cho chuyên gia thị giác tự đọc cấu trúc ô thực tế trong khung cửa sổ kính. Ở lần gọi đầu tiên (4.096 token), quá trình suy luận hình học tiêu tốn 3.928 token suy nghĩ nên chạm trần đầu ra; gateway lập tức **tự động nâng giới hạn lên 8.192 token** và thực thi thành công ở lần thử thứ 2 (18,64 giây; 6.585 token).
+  - **Bước 3 — Xác định ô theo đúng khung kính (`Visual Expert` + Python)**: Chuyên gia thị giác nhận ra **cửa sổ kính thực tế được chia thành 6 cột × 2 hàng (12 ô)** — hoàn toàn khác với việc chia cả bức ảnh (bao gồm cả biển hiệu phía trên và tường dưới) làm 12 phần. Từ đó xác định bức vẽ xe đạp trên bìa sách nằm tại **ô số 12 ở góc dưới bên phải**, đồng thời tạo ảnh đánh số kiểm chứng.
+  - **Bước 4 — Tổng hợp (`Aggregator`, Flash-Lite, 295 token) & Thẩm định (`Judge`, Flash, 2.940 token)**: Tổng hợp ra giá trị `12`; thẩm định viên đối chiếu với ảnh đánh dấu thứ tự và dữ kiện điểm để phê duyệt kết quả `12`.
+- **Đối chiếu mô hình đơn & Bài học rút ra**: Cả `Single Flash` (`"Section 8"`, 14,3 giây; 3.310 token) và `Single Flash-Lite` (`"10"`, 4,3 giây; 1.691 token) đều tự chia cả bức ảnh thành lưới 3×4 rồi định vị lệch ô. Đồng thời, nhật ký thực nghiệm cũng cho thấy kết quả đúng ở ví dụ này phụ thuộc phần lớn vào việc Coordinator không ép cứng lưới 3×4; ở một lần thử nghiệm khác khi Coordinator gán nhầm đủ 3 hàng × 4 cột, hệ thống đã phủ lưới 3×4 lên toàn ảnh dẫn tới đoán sai thành `8` mà Judge không tự bác bỏ được.
+
+---
+
+### Ví dụ 3. Trích xuất bảng tài chính & Tính toán xác định bằng Python (*Cộng các số trong khung đỏ*)
+
+- **Câu hỏi đầu vào**: *"Sum up all the values in the red boxes. Provide a numeric answer."* (Tính tổng tất cả các giá trị nằm trong khung màu đỏ.)
+- **Đáp án chuẩn**: `3,719,043,616` | **Kết quả cuối của hệ thống**: `3,719,043,616` *(Đúng — tổng thời gian 26,38 giây; 16.318 token qua 5 lượt gọi)*
+- **Diễn biến từng bước**:
+  - **Bước 1 — Điều phối (`Coordinator`, Flash-Lite, 1.933 token)**: Định tuyến sang chiến lược **đọc chi tiết phóng đại** (`zoom_read`) kèm cờ yêu cầu **tính tổng số học** (`sum`), mô tả trọng tâm là các con số nằm trong khung đỏ của cột tổng nợ phải trả.
+  - **Bước 2 — Đọc bảng trên ảnh gốc (`Visual Expert`, lượt 1, Flash, 4.000 token, 8,72 giây)**: Đọc đầy đủ **14 khoản mục** và trích xuất chính xác danh sách **14 con số** trong khung đỏ cột `Total` (gồm: `404,771,525`; `103,246,550`; `251,323,521`; `25,250,091`; `143,607,567`; `145,372,981`; `33,723,482`; `20,271,943`; `365,335,000`; `976,110,478`; `24,981,398`; `1,156,208,871`; `16,867,025`; `51,973,184`).
+  - **Bước 3 — Kiểm chứng lượt 2 & Bảo toàn thông tin khi crop lệch (`Visual Expert`, lượt 2, 4.626 token, 7,25 giây)**: Do khác biệt quy ước thứ tự tọa độ hộp giữa đầu ra thị giác (`[ymin, xmin, ymax, xmax]`) và hàm cắt của Python (`[xmin, ymin, xmax, ymax]`), ảnh phóng đại ở bước trung gian bị cắt lệch xuống phần nợ dài hạn ở cuối bảng. Tuy nhiên, nhờ cơ chế chỉ dẫn an toàn ở lượt 2 (*nếu ảnh phóng to cắt sai vùng thì dựa vào ảnh gốc để đối chiếu*), mô hình vẫn giữ trọn vẹn danh sách 14 giá trị chuẩn xác từ Ảnh 1.
+  - **Bước 4 — Tính tổng bằng công cụ Python (`compute_arithmetic`)**: Toàn bộ 14 giá trị được chuyển sang hàm cộng số thập phân chính xác của Python (`Decimal`), cho ra kết quả tất định là **`3,719,043,616`** thay vì để mô hình tự cộng nhẩm.
+  - **Bước 5 — Tổng hợp (`Aggregator`, 980 token) & Thẩm định (`Judge`, 4.779 token)**: Aggregator ưu tiên giá trị từ công cụ tính toán Python; Judge đối chiếu lại với ảnh gốc và ghi nhận phép cộng của Python trước khi phê duyệt đáp án cuối `3,719,043,616`.
+- **Đối chiếu mô hình đơn**: `Single Flash` (8,0 giây; 3.276 token) liệt kê tuần tự các con số nhưng câu trả lời bị ngắt giữa chừng ở `"143,60…"` nên không đưa ra được tổng; trong khi `Single Flash-Lite` (1,7 giây; 1.430 token) trích xuất đúng cả 14 con số vào một đoạn mã Python minh họa nhưng không có môi trường thực thi nên tự nhẩm ra `4,017,860,636` — **sai lệch tới +298.817.020** so với tổng thật. Điều này chứng minh khâu thực thi phép tính bằng Python chính là yếu tố quyết định thắng lợi ở các bài toán số học bảng biểu lớn.
