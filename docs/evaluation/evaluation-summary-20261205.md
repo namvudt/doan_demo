@@ -39,15 +39,19 @@
 
 ## 2. Đánh giá trên bộ OWLViz
 
-### 2.1 Hai Single Model trên toàn bộ `194 / 194` mẫu có ảnh
-*(Prompt chính thức `PROMPT_WITHOUT_REASONING`, scorer `match_answer_with_gt`, 0 lỗi kỹ thuật.)*
+### 2.1 Hai Single Model trên toàn bộ bộ OWLViz (`248 / 248` mẫu `data_to_submit.csv` & `251 / 251` đầy đủ)
+*(Đã tải & xác minh đủ 12/12 ảnh `lotforsale*` còn thiếu từ URL gốc trong `data_to_submit.csv`, nâng độ phủ từ 194 → **251/251** và **248/248** 1-đối-1 cho `data_to_submit.csv`; 3 mẫu chênh lệch `owlviz_109/125/127` là câu so sánh 2 ảnh iStock. Dùng prompt chính thức `PROMPT_WITHOUT_REASONING`, scorer `match_answer_with_gt`, 0 lỗi kỹ thuật.)*
 
-| Model | Official EM | Relaxed Opt EM | Token F1 | **Semantic / Extracted** | Mean (s) | Tổng Token (Think) |
-|---|---:|---:|---:|---:|---:|---:|
-| **`gemini-3.5-flash`** | **35.57%** (`69/194`) | **36.08%** | **41.38%** | **45.36%** (`88/194`) | 11.23s | 469,998 (221k) |
-| **`gemini-3.5-flash-lite`** | 24.74% (`48/194`) | 25.77% | 30.10% | 40.72% (`79/194`) | 1.72s | 254,107 (0) |
+| Model | Phạm vi | Official EM | Relaxed Opt EM | Token F1 | **Semantic / Extracted** | Mean (s) | Tổng Token (Think) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **`gemini-3.5-flash`** | **`data_to_submit.csv` (248)** | **31.45%** (`78/248`) | **31.85%** | **36.74%** | **40.32%** (`100/248`) | 10.66s | 629,243 (310k) |
+| **`gemini-3.5-flash-lite`** | **`data_to_submit.csv` (248)** | 20.56% (`51/248`) | 21.37% | 25.86% | 34.68% (`86/248`) | 1.74s | 327,314 (0) |
+| `gemini-3.5-flash` | Full manifest (251) | 31.08% (`78/251`) | 31.47% | 36.46% | 39.84% (`100/251`) | 10.60s | 635,423 (313k) |
+| `gemini-3.5-flash-lite` | Full manifest (251) | 20.72% (`52/251`) | 21.51% | 26.11% | 34.66% (`87/251`) | 1.74s | 331,202 (0) |
 
-- Theo loại câu hỏi (Official EM): `flash` vượt mạnh ở `numeric_count` (`29.5%` vs `9.8%`), `mcq` (`26.7%` vs `3.3%`), `short_text` (`40.5%` vs `32.4%`); `flash-lite` nhỉnh ở `yes_no` (`77.3%` vs `59.1%`); cả hai đạt `0%` ở `list_multi` (7 mẫu) và mất 10–16% EM do viết kèm lời giải thích (`verbose_fail`: 44 và 50 mẫu).
+- **Phân tách 194 mẫu thị giác gốc vs 57 mẫu bất động sản (`lotforsale`) mới tải**:
+  - **194 mẫu thị giác gốc**: `flash` đạt EM **35.57%** / Semantic **45.36%** vs `flash-lite` EM 24.74% / Semantic 40.72%.
+  - **57 mẫu `lotforsale` mới**: `flash` chỉ đạt EM **15.79%** (`9/57`) / Semantic **21.05%** (`12/57`); `flash-lite` đạt EM **7.02%** (`4/57`) / Semantic **14.04%** (`8/57`) — vì nhóm này hỏi *giá niêm yết, thuế nhà đất 2024/2025, mã zoning, quy định HOA* buộc phải **đọc địa chỉ/thửa đất từ ảnh rồi tra cứu web ngoài ảnh** (cả 2 single model không có web search đều bó tay hoặc suy đoán).
 
 ### 2.2 Transfer Multi-Agent trên 10 mẫu OWLViz phân tầng (2 mẫu/loại × 5 loại)
 
@@ -71,7 +75,7 @@
 
 Giữ nguyên đồ thị LangGraph **`Coordinator → Visual/Tool Experts → Aggregator → Judge (+ Finalizer)`**:
 
-1. **`Coordinator` nhận diện miền & chiến lược (`domain_profile`)**: tách `heritage_vi` vs `visual_inspection` (OWLViz: tắt entity/Wikipedia, giữ tiếng Anh, định tuyến 5 chiến lược `zoom_read` / `point_count` / `ordinal_sequence` / `spatial_relation` / `attribute_verify`).
+1. **`Coordinator` nhận diện miền & chiến lược (`domain_profile`)**: tách `heritage_vi` vs `visual_inspection` (OWLViz: tắt entity di sản/Wikipedia, giữ tiếng Anh, định tuyến 6 chiến lược `zoom_read` / `point_count` / `ordinal_sequence` / `spatial_relation` / `attribute_verify` / **`ocr_then_web_lookup`** — tự động kích hoạt `knowledge_agent` gắn Google Search cho nhóm 57 câu bất động sản/thuế/zoning cần tra cứu ngoài ảnh).
 2. **`Visual Agent` nâng cấp Zoom-Crop + Detect-then-Count bằng Python**:
    - Tự crop vùng nhỏ (< 5% ảnh, +15% padding) ở độ phân giải gốc để đọc chữ/số nhỏ (`owlviz_002`).
    - Với bài toán đếm/thứ tự đông người (`owlviz_055`, `owlviz_062`): xuất tọa độ điểm gọn `[{"x","y","cls"}]` (chia lưới `2×2` nếu dày) rồi để **Python đếm, khử trùng và tính thứ tự**.
