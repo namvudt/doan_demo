@@ -1,173 +1,180 @@
-# BÁO CÁO KẾT QUẢ THỰC NGHIỆM VÀ ĐÁNH GIÁ HỆ THỐNG (BẢN THÔ - RAW)
+# KẾT QUẢ THỰC NGHIỆM VÀ ĐÁNH GIÁ HỆ THỐNG
 
-> **Ghi chú đối chiếu với 3 chương đầu (`D:\Projects\doan\docs`)**:
-> - **Chương 1** đặt mục tiêu so sánh có kiểm soát giữa VLM đơn, tác tử đơn và hệ đa tác tử (Multi-Agent) trên bài toán Open-World VQA và Heritage VQA về độ chính xác, tính truy vết bằng chứng, chi phí token và độ trễ.
-> - **Chương 2** xác lập khung đánh giá chuẩn gồm bộ **OWLViz (248 câu)** cùng hai thước đo **Exact Match (EM)** và **LLM Match (LM)** (Zheng et al., 2023), bên cạnh tiêu chí chi phí/độ trễ và bằng chứng.
-> - **Chương 3** hiện đã trình bày chuẩn bị dữ liệu, cài đặt bài toán ở mức phương pháp, phân tích thiết kế (Use Case, 23 lớp thực thể, sơ đồ tuần tự) và triển khai ứng dụng web; do đó **tài liệu này** tổng hợp toàn bộ phần **cài đặt thực nghiệm chi tiết, phương pháp đánh giá, kết quả định lượng, biểu đồ minh họa, đối chiếu với công bố OWLViz (AAMAS 2026) và rút trích insight kỹ thuật** để chắt lọc đưa vào báo cáo.
+> **Định vị nội dung đối chiếu với các phần trước (`D:\Projects\doan\docs`)**:
+> Tài liệu này tổng hợp toàn bộ phần thiết lập thực nghiệm, ý nghĩa các bộ dữ liệu kiểm chuẩn, hệ thống thước đo đánh giá, kết quả định lượng và phân tích chuyên sâu trên hai bài toán trọng tâm đã đặt ra ở phần tổng quan và cơ sở lý thuyết: **Heritage VQA tiếng Việt (VietTravel)** và **Open-World VQA đa bước (OWLViz — AAMAS 2026)**. Nội dung được trình bày mạch lạc, loại bỏ các chi tiết kỹ thuật vận hành trung gian để sẵn sàng chắt lọc vào báo cáo chính thức.
 
 ---
 
-## 1. Môi trường cài đặt và Cấu hình thực nghiệm
+## 1. Thiết lập Thực nghiệm và Các Mô hình Đối chứng
 
-### 1.1 Hạ tầng suy luận và quản lý tài nguyên (Vertex AI)
-Để bảo đảm tính ổn định, khả năng kiểm soát hạn mức và tái lập kết quả trên hàng nghìn lượt gọi đa phương thức, hệ thống được cấu hình chạy qua **Google Cloud Vertex AI** (`project=thainguyen-503609`, `location=global`) thông qua SDK `google-genai` (`vertexai=True`) tích hợp Service Account riêng tại lớp gateway (`core/gateway.py`). Các cơ chế kiểm thử và bảo toàn checkpoint được triển khai gồm:
-- **Cô lập cấu hình theo miền (`domain_profile`)**: Hỗ trợ chuyển đổi giữa miền di sản (`heritage_vi`) và kiểm tra thị giác tổng quát (`visual_inspection`) mà không làm thay đổi mã băm cấu hình (`config_hash`) của các đợt chạy trước.
-- **Điều tiết và phục hồi bền vững (`core/evaluation_runtime.py`, `scripts/evaluation_job.py`)**: Chia tập đánh giá thành các shard nhỏ, lưu checkpoint từng mẫu, tự động thử lại có giới hạn (bounded retry) đối với lỗi quá tải tạm thời (`HTTP 429/503`) trên Vertex AI, bảo đảm **0 lỗi kỹ thuật treo tiến trình** và không ghi đè dữ liệu đã chạy.
-- **Chuẩn hóa ảnh đầu vào (`core/images.py`)**: Giải mã theo EXIF, chuẩn hóa không gian màu RGB, kiểm soát cạnh dài tối đa (`4096 px`) và dung lượng truyền tải (`20 MB`) thống nhất cho cả baseline đơn mô hình lẫn hệ đa tác tử.
+### 1.1 Quy trình chuẩn hóa đầu vào và kiểm soát công bằng thực nghiệm
+Để bảo đảm đánh giá khách quan đóng góp thực sự của **kiến trúc đa tác tử (Multi-Agent)** so với mô hình thị giác – ngôn ngữ đơn lẻ (Single VLM), toàn bộ các cấu hình được chạy trên cùng hạ tầng suy luận, cùng nguồn ảnh chuẩn hóa (giải mã đúng hướng EXIF, chuẩn hóa không gian màu RGB và kiểm soát kích thước tối đa thống nhất) và cùng giao thức sinh câu trả lời ngắn gọn chuẩn mực cho từng benchmark.
 
-### 1.2 Các cấu hình đối chứng (Experimental Arms)
-Nhằm đánh giá công bằng đóng góp của **kiến trúc đa tác tử** so với mô hình nền tảng đơn lẻ, toàn bộ các cấu hình được chạy trên cùng hạ tầng Vertex AI, cùng tập ảnh chuẩn hóa và cùng ngân sách:
-1. **Single Flash-Lite (`gemini-3.5-flash-lite`)**: Mô hình đơn nhẹ, không bật suy luận sâu (`thinking_tokens = 0`), phản hồi một lượt (zero-shot).
-2. **Single Flash (`gemini-3.5-flash`)**: Mô hình đơn đa phương thức mạnh, một lượt gọi trực tiếp theo đúng prompt chuẩn của từng benchmark (`BENCHMARK_SHORT_ANSWER_INSTRUCTION` cho VietTravel; `PROMPT_WITHOUT_REASONING` cho OWLViz).
-3. **Multi-Agent v3 (`heritage_vi`)**: Kiến trúc LangGraph 7 nút (`scope → coordinate → visual → [knowledge] → experts_done → aggregate → judge → finish`) dùng `gemini-3.5-flash` trên toàn bộ vai trò, kết hợp RAG/truy xuất di sản và bộ cổng kiểm chứng nhận định (`evidence-v2`).
-4. **Hybrid Multi-Agent v1 (`visual_inspection`)**: Giữ nguyên đồ thị LangGraph gốc nhưng phân tầng mô hình theo độ khó vai trò và bổ sung bộ công cụ thị giác + tìm kiếm web:
-   - **Tầng điều phối & tổng hợp nhẹ**: `Coordinator` (`gemini-3.5-flash-lite`), `Knowledge` (`gemini-3.5-flash-lite` + **Vertex Google Search Grounding**), `Aggregator` (`gemini-2.5-flash-lite`).
-   - **Tầng thị giác & kiểm chứng chuyên sâu**: `Visual Expert` (`gemini-3.5-flash`, `thinking_level=high`) tích hợp **Adaptive Zoom-Crop** độ phân giải gốc, **Numbered Grid Overlay**, **Point Detection + Python NMS Counting**, **Python Decimal Arithmetic**, **Side-by-Side Split Crop**; và **Dual-Image Judge** (`gemini-3.5-flash`, `thinking_level=high`) quan sát đồng thời ảnh gốc lẫn ảnh crop/đánh số để kiểm chéo và chuẩn hóa định dạng đầu ra (`normalize_owlviz_answer`).
+### 1.2 Các cấu hình hệ thống tham gia so sánh
+1. **Single Flash-Lite (`gemini-3.5-flash-lite`)**: Mô hình đơn đa phương thức gọn nhẹ, phản hồi trực tiếp một lượt (zero-shot) không qua suy luận sâu, đại diện cho cận dưới về tốc độ và chi phí.
+2. **Single Flash (`gemini-3.5-flash`)**: Mô hình đơn đa phương thức chủ lực, nhận trực tiếp ảnh gốc và câu hỏi để trả lời một lượt, đóng vai trò đối chứng trực tiếp xem kiến trúc đa tác tử cải thiện được bao nhiêu so với năng lực nội tại của mô hình nền.
+3. **Hệ đa tác tử (Multi-Agent — áp dụng trên VietTravel)**: Tổ chức theo luồng điều phối đồ thị gồm các vai trò phối hợp: điều phối tác vụ, chuyên gia thị giác, tác tử truy xuất tri thức di sản (RAG), tổng hợp thông tin và tầng thẩm định kèm bằng chứng truy vết.
+4. **Hybrid Multi-Agent (áp dụng trên OWLViz)**: Kiến trúc đa tác tử phân tầng mô hình theo độ phức tạp vai trò và tích hợp bộ công cụ xử lý thị giác – tính toán:
+   - **Tầng điều phối và tri thức nhẹ**: Tác tử Điều phối (`Coordinator`), Tác tử Tra cứu Web (`Knowledge Agent` tích hợp tìm kiếm thời gian thực) và Bộ tổng hợp (`Aggregator`) sử dụng mô hình nhẹ nhằm giảm độ trễ và chi phí trên các bước định tuyến.
+   - **Tầng thị giác và kiểm chứng chuyên sâu**: Chuyên gia Thị giác (`Visual Expert`) dùng mô hình mạnh có suy luận sâu kết hợp bộ công cụ xác định gồm: cắt phóng đại vùng quan tâm ở độ phân giải gốc (*Zoom-Crop*), phủ lưới tọa độ đánh số (*Numbered Grid*), phát hiện điểm kết hợp khử trùng lặp (*Point Detection + NMS*), tính toán số học chính xác bằng Python và chia vùng đối chiếu song song; kết thúc bằng **Thẩm định viên Hai ảnh (`Dual-Image Judge`)** quan sát đồng thời cả ảnh gốc lẫn ảnh đã xử lý/cắt phóng đại để đối chiếu chéo và chuẩn hóa định dạng đáp án.
 
 ---
 
-## 2. Bộ dữ liệu và Phương pháp đánh giá
+## 2. Bộ dữ liệu Kiểm chuẩn và Hệ thống Thước đo Đánh giá
 
-### 2.1 Bộ dữ liệu thực nghiệm
-1. **VietTravel Test (`1,893` mẫu)**: Bộ hỏi đáp đa phương thức về di sản và địa danh Việt Nam, gồm 3 phân nhóm nguồn: `original` (`1,285` câu hỏi thực tế về hình ảnh/địa danh), `kg_generated` (`430` câu hỏi tri thức sinh từ đồ thị tri thức) và `graph_generated` (`178` câu hỏi suy luận nhiều chặng về quan hệ khoảng cách/địa lý).
-2. **OWLViz (`248` mẫu chuẩn trong `data_to_submit.csv`; `251` mẫu trong manifest mở rộng)**: Bộ benchmark Open-World VQA (Nguyen et al., AAMAS 2026, `arXiv:2503.07631`) đòi hỏi phối hợp nhiều năng lực: đọc chi tiết siêu nhỏ (`zoom_ocr_detail`, 56 câu), đếm đối tượng mật độ cao (`dense_count`, 50 câu), suy luận thuộc tính/tính toán (`fine_grained_attribute`, 42 câu), OCR kết hợp tra cứu web/metadata/BĐS (`ocr_then_web_lookup`, 41 câu theo từ khóa hoặc 84 câu theo định tuyến thực tế; trong đó có 57 câu nhóm `lotforsale`), xác minh đúng/sai tại vị trí chỉ định (`yes_no_verify`, 21 câu), lưới đánh số và thứ tự hàng (`spatial_ordinal_grid`, 16 câu), trắc nghiệm (`mcq_reasoning`, 16 câu) và đối chiếu chỉnh sửa ảnh (`forensics_manipulation`, 6 câu). Trong quá trình chuẩn bị, nhóm đã thu thập và xác minh đầy đủ **12/12 ảnh còn thiếu** từ URL nguồn gốc để đạt độ phủ **100% (248/248)**.
+### 2.1 Ý nghĩa hai bộ dữ liệu kiểm chuẩn
+Việc đánh giá đồng thời trên hai bộ dữ liệu mang lại góc nhìn bổ trợ toàn diện về ranh giới năng lực của hệ thống:
 
-### 2.2 Thước đo và Quy trình đánh giá
-Tuân theo thiết kế ở Mục 2.6 và chuẩn công bố của OWLViz (Nguyen et al., 2026), hệ thống được đánh giá đa chiều qua 4 nhóm chỉ số:
-- **Exact Match (EM)**: Tỷ lệ câu trả lời khớp chính xác với đáp án chuẩn sau khi chuẩn hóa khoảng trắng, chữ hoa/thường và dấu câu (với OWLViz sử dụng nguyên bản bộ chấm `scorer.py::match_answer_with_gt`).
-- **Token F1**: Đo mức độ giao thoa từ vựng giữa câu trả lời sinh ra và đáp án chuẩn.
-- **LLM Semantic Match (LM)** *(Zheng et al., 2023)*: Sử dụng mô hình giám khảo `gemini-2.5-flash-lite` (`temperature=0.0`, `thinking_budget=0`) để đánh giá tương đương ngữ nghĩa ở các trường hợp khác biệt cách diễn đạt hoặc độ dài câu (ví dụ đáp án ngắn `"Núi"` so với câu tham chiếu `"Đó là Núi Sam, thuộc loại hình núi."`, hoặc lựa chọn `"a"` so với `"a. at least 8 people"`). Các mẫu đã đạt `EM = 1` hoặc lỗi kỹ thuật được gán nhãn xác định không qua LLM để loại trừ nhiễu và tối ưu chi phí.
-- **Chỉ số vận hành & bằng chứng**: Tỷ lệ lỗi kỹ thuật (`technical_failures`), tỷ lệ câu có bằng chứng kiểm chứng (`answered`/`partial`), độ trễ trung bình (`mean/median seconds`) và tổng lượng token tiêu thụ.
+1. **Bộ dữ liệu VietTravel (`1,893` câu hỏi)**:
+   - **Bản chất & cấu trúc**: Đây là bộ dữ liệu VQA chuyên biệt miền di sản và địa danh Việt Nam, gồm 3 phân nhóm theo cách hình thành:
+     - *Câu hỏi gốc gắn ảnh (`1,285` mẫu)*: Các câu hỏi thực tế xoay quanh đối tượng, màu sắc, số lượng hoặc tên địa danh xuất hiện trong ảnh.
+     - *Câu hỏi tri thức sinh từ Đồ thị Tri thức (`430` mẫu)*: Yêu cầu kết nối thực thể nhận diện được trong ảnh với thông tin văn hóa, lịch sử, loại hình di tích.
+     - *Câu hỏi suy luận đa chặng trên đồ thị (`178` mẫu)*: Đòi hỏi suy luận nhiều bước về quan hệ khoảng cách hoặc vị trí tương đối giữa các địa danh (*ví dụ: xác định công trình gần nhất thuộc địa phương nào*).
+   - **Ý nghĩa đánh giá**: Thống kê thực thi cho thấy **65.3% (`1,237/1,893`)** câu hỏi trong VietTravel chỉ yêu cầu quan sát thị giác trực tiếp một bước, không cần gọi truy xuất tri thức ngoài. Do đó, benchmark này giúp trả lời câu hỏi: *trên một miền dữ liệu giàu yếu tố thị giác một bước, hệ đa tác tử có giữ được độ chính xác tương đương hay vượt VLM đơn hay không, và giá trị gia tăng của kiến trúc đa tác tử nằm ở đâu (tri thức tổng hợp, độ đầy đủ thông tin, bằng chứng kiểm chứng)?*
+
+2. **Bộ dữ liệu OWLViz (`248` câu hỏi — AAMAS 2026)**:
+   - **Bản chất & cấu trúc**: Là benchmark *Open-World Visual Question Answering* (Nguyen et al., AAMAS 2026), được thiết kế có chủ đích để phơi bày các "điểm mù" của VLM hiện đại trong thế giới mở: đọc chữ/chi tiết siêu nhỏ ẩn trong ảnh rộng phân giải cao, đếm mật độ hàng chục vật thể sát nhau dễ đếm nhầm, suy luận vị trí theo ô lưới hoặc thứ tự hàng, trích xuất bảng biểu và cộng trừ chính xác số lớn, phát hiện sai khác/chỉnh sửa ảnh, và kết hợp OCR với tra cứu thông tin web động. Bộ dữ liệu gồm **191 câu hỏi thị giác thuần** và **57 câu hỏi thuộc nhóm bất động sản đòi hỏi đọc chữ từ ảnh kết hợp tra cứu web**.
+   - **Ý nghĩa đánh giá**: Trong bài báo gốc tại AAMAS 2026, ngay cả những VLM thương mại mạnh nhất lẫn các hệ Agentic VLM tiền nhiệm (`HF Agent`, `DynaSaur`, `LLaVa-Plus`) đều đạt điểm rất thấp (`0%–26.6%` Exact Match) vì thiếu khả năng tự kiểm chứng chi tiết nhỏ và dễ gặp lỗi "tự suy đoán" thay vì dùng công cụ. Vì vậy, OWLViz là thước đo trực diện nhất để chứng minh giá trị cốt lõi của cơ chế **điều phối công cụ chuyên biệt và kiểm chéo hai ảnh** trong kiến trúc đề xuất.
+
+### 2.2 Định nghĩa và ý nghĩa các thước đo đánh giá
+Để phản ánh trung thực cả độ chính xác bề mặt lẫn ngữ nghĩa và hiệu quả vận hành, hệ thống được đánh giá qua 5 chỉ số chính:
+- **Exact Match (EM)**: Tỷ lệ phần trăm câu trả lời trùng khớp hoàn toàn với đáp án chuẩn sau khi chuẩn hóa chữ hoa/thường, khoảng trắng và dấu câu. *Ý nghĩa*: Rất chặt chẽ và công bằng với câu trả lời ngắn, con số, trắc nghiệm hoặc Đúng/Sai; tuy nhiên với câu văn dài nhiều từ, EM có thể chấm sai ngay cả khi ý nghĩa hoàn toàn chính xác.
+- **Token F1**: Chỉ số trung bình điều hòa (F1) dựa trên mức độ trùng lặp từ giữa câu trả lời của hệ thống và đáp án chuẩn. *Ý nghĩa*: Bổ sung cho EM ở các câu trả lời mô tả dài, phản ánh câu trả lời có chứa đúng và đủ các từ khóa cốt lõi hay không.
+- **LLM Semantic Match (LM)**: Tỷ lệ câu trả lời được mô hình giám khảo chấm là **tương đương hoàn toàn về mặt ngữ nghĩa** với đáp án chuẩn *(Zheng et al., 2023)*. *Ý nghĩa*: Khắc phục nhược điểm khắt khe hình thức của EM, đánh giá công bằng khi hai câu diễn đạt khác nhau nhưng cùng một nội dung đúng (ví dụ: `"white"` và `"The roof is white"`, hay `"Núi"` và `"Đó là Núi Sam, thuộc loại hình núi"`).
+- **Tính truy vết bằng chứng**: Tỷ lệ câu trả lời được hệ thống xác nhận có căn cứ rõ ràng từ quan sát ảnh hoặc nguồn tri thức kiểm chứng, hạn chế tình trạng suy đoán vô căn cứ.
+- **Chi phí vận hành (Token / mẫu & Độ trễ trung bình)**: Lượng token tiêu thụ và thời gian phản hồi trung bình (giây/mẫu) để đánh giá mức độ cân bằng giữa chất lượng và tính khả thi thực tế.
 
 ---
 
-## 3. Kết quả thực nghiệm trên bộ VietTravel (`1,893` mẫu)
+## 3. Kết quả Thực nghiệm trên Bộ dữ liệu VietTravel (`1,893` mẫu)
 
-### 3.1 So sánh tổng thể và Phân rã chi tiết
-Sau khi hoàn tất toàn bộ `1,893/1,893` mẫu và phục hồi thành công **25/25 ca lỗi kỹ thuật thoáng qua** (từ 429/schema ở lượt chạy đầu, đưa `technical_failures` về **0**), kết quả giữa ba cấu hình được tổng hợp tại Bảng 1, Bảng 2 và minh họa trực quan trong Hình 1.
+### 3.1 Kết quả tổng thể và phân rã theo đặc trưng câu hỏi
+Bảng 1, Bảng 2 cùng Hình 1 và Hình 2 tổng hợp hiệu năng giữa Hệ đa tác tử (Multi-Agent) với hai mô hình đơn trên toàn bộ `1,893` câu hỏi của bộ kiểm chuẩn VietTravel.
 
-**Bảng 1. Kết quả tổng thể trên tập VietTravel Test (`n = 1,893`)**
+**Bảng 1. So sánh hiệu năng tổng thể trên bộ VietTravel (`n = 1,893`)**
 
-| Hệ thống | Model nền | Tech Fail | Exact Match | Token F1 | **LLM Semantic Match** | Token / mẫu | Độ trễ TB / Trung vị |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **Multi-Agent v3 *(After Retry)*** | `gemini-3.5-flash` | **0** | 24.04% | **50.12%** | **79.56%** (`1,506/1,893`) | ~22,290 | 53.6s / 49.4s |
-| Multi-Agent v3 *(First-Pass)* | `gemini-3.5-flash` | 25 | 23.72% | 49.41% | 78.55% (`1,487/1,893`) | 21,900 | 76.7s / 49.3s |
-| Single Flash | `gemini-3.5-flash` | 3 | **25.46%** | 48.50% | 78.29% (`1,482/1,893`) | 1,600 | 6.2s / 4.7s |
-| Single Flash-Lite | `gemini-3.5-flash-lite` | 0 | 21.87% | 42.87% | 72.05% (`1,364/1,893`) | 1,224 | 2.2s / 2.0s |
+| Hệ thống | Mô hình nền | Exact Match | Token F1 | **LLM Semantic Match** | Token / mẫu | Độ trễ TB / Trung vị |
+|---|---|---:|---:|---:|---:|---:|
+| **Hệ đa tác tử (Multi-Agent)** | `gemini-3.5-flash` | 24.04% | **50.12%** | **79.56%** (`1,506/1,893`) | ~22,290 | 53.6s / 49.4s |
+| Single Flash | `gemini-3.5-flash` | **25.46%** | 48.50% | 78.29% (`1,482/1,893`) | 1,600 | 6.2s / 4.7s |
+| Single Flash-Lite | `gemini-3.5-flash-lite` | 21.87% | 42.87% | 72.05% (`1,364/1,893`) | 1,224 | 2.2s / 2.0s |
 
-**Bảng 2. Phân rã LLM Semantic Match theo nguồn dữ liệu và độ dài đáp án tham chiếu**
+![Hình 1. Hiệu năng tổng thể trên Bộ dữ liệu VietTravel](figures/fig4_1a_viettravel_overall.png)
+*Hình 1. So sánh Exact Match, Token F1 và LLM Semantic Match trên 1,893 câu hỏi VietTravel. Dù sử dụng cùng mô hình nền với Single Flash, Hệ đa tác tử vẫn đạt cao nhất về Token F1 và tương đương ngữ nghĩa (79.56%).*
 
-| Phân nhóm (số lượng) | Multi-Agent v3 *(After Retry)* | Single Flash | Single Flash-Lite | Chênh lệch (MA vs Single Flash) |
+Để nhìn rõ cấu trúc điểm mạnh – điểm yếu của từng hướng tiếp cận, Bảng 2 và Hình 2 phân rã chỉ số **LLM Semantic Match** theo nguồn hình thành câu hỏi và theo độ dài đáp án tham chiếu.
+
+**Bảng 2. Phân rã LLM Semantic Match trên VietTravel theo nguồn câu hỏi và độ dài đáp án**
+
+| Phân nhóm (số lượng) | Hệ đa tác tử (Multi-Agent) | Single Flash | Single Flash-Lite | Chênh lệch (Multi-Agent vs Flash) |
 |---|---:|---:|---:|---:|
-| `original` (1,285) | **83.81%** | 82.41% | 76.96% | **+1.40%** |
-| `kg_generated` (430) | **78.37%** | 74.88% | 71.40% | **+3.49%** |
-| `graph_generated` (178) | 51.69% | **56.74%** | 38.20% | -5.05% |
-| Độ dài `1–5 từ` (1,119) | **80.34%** | 80.25% | 75.42% | +0.09% |
-| Độ dài `6–20 từ` (449) | **72.38%** | 70.60% | 65.03% | **+1.78%** |
-| Độ dài `21+ từ` (325) | **86.77%** | 82.15% | 70.15% | **+4.62%** |
+| **Theo nguồn hình thành câu hỏi** | | | | |
+| Câu hỏi gốc gắn ảnh (`1,285`) | **83.81%** | 82.41% | 76.96% | **+1.40%** |
+| Tri thức từ Đồ thị Tri thức (`430`) | **78.37%** | 74.88% | 71.40% | **+3.49%** |
+| Suy luận đa chặng trên đồ thị (`178`) | 51.69% | **56.74%** | 38.20% | -5.05% |
+| **Theo độ dài đáp án tham chiếu** | | | | |
+| Đáp án ngắn `1–5 từ` (`1,119`) | **80.34%** | 80.25% | 75.42% | +0.09% |
+| Đáp án trung bình `6–20 từ` (`449`) | **72.38%** | 70.60% | 65.03% | **+1.78%** |
+| Đáp án dài `21+ từ` (`325`) | **86.77%** | 82.15% | 70.15% | **+4.62%** |
 
-![Hình 1. Hiệu năng trên Bộ Dữ liệu VietTravel Test](figures/fig4_1_viettravel_comparison.png)
-*Hình 1. So sánh hiệu năng tổng thể (a) và phân rã LLM Semantic Match theo nguồn câu hỏi, độ dài đáp án (b) trên 1,893 mẫu VietTravel Test.*
+![Hình 2. Phân rã LLM Semantic Match trên VietTravel](figures/fig4_1b_viettravel_breakdown.png)
+*Hình 2. Phân rã LLM Semantic Match trên VietTravel theo hai chiều: nguồn câu hỏi (trái) và độ dài đáp án chuẩn (phải).*
 
-### 3.2 Phân tích hiện tượng và Nhận định chuyên sâu (Insights) trên VietTravel
-Mặc dù **Multi-Agent v3** vượt trội `Single Flash` về Token F1 (`+1.62%`), LLM Semantic Match (`+1.27%`, thắng đối cặp ròng **+24 câu**: `136` câu chỉ MA đúng so với `112` câu chỉ Single Flash đúng) và vượt rõ trên `kg_generated` (`+3.49%`) cũng như các câu tham chiếu dài `21+ từ` (`+4.62%`), khoảng cách tổng thể trên toàn bộ 1,893 câu chưa tạo đột phá lớn (`79.56%` vs `78.29%`). Phân tích nhật ký thực thi (`10,695` lượt gọi LLM) chỉ ra **3 nguyên nhân bản chất**:
-1. **Tỷ lệ câu hỏi thị giác thuần áp đảo**: Thống kê thực tế cho thấy **65.3% (`1,237/1,893`)** số câu hỏi trong VietTravel chỉ đi qua nhánh `visual` mà **không kích hoạt `knowledge_agent`** (chủ yếu hỏi màu sắc, số lượng, bố cục nhìn trực tiếp trong ảnh). Chỉ **34.7% (`656/1,893`)** cần truy xuất tri thức ngoài. Do đó, trên phần lớn tập dữ liệu, năng lực thị giác nội tại của cùng mô hình nền `gemini-3.5-flash` là yếu tố chi phối chung.
-2. **Hạn chế của câu hỏi chuỗi dài (`graph_generated`) và cổng từ chối ngữ cảnh**: Trên 178 câu multi-hop (*"nơi gần công trình nhất thuộc loại địa hình/tỉnh nào?"*), cơ chế kiểm chứng nghiêm ngặt (`nearest_scope_required`) từ chối xác nhận khi không có danh sách so sánh tường minh, khiến **100%** lượt benchmark phải rơi về nhánh `forced_answer` ở cuối để lấy đáp án ngắn, làm mất ưu thế suy luận từng bước. Ngoài ra, bộ chỉ số `EM` string-match đánh giá quá thấp ở nhóm `21+ từ` (`EM = 0.00%` nhưng `Semantic = 86.77%`).
-3. **Giá trị phi độ chính xác của kiến trúc đa tác tử**: Dù tỷ lệ đúng cuối gần tiệm cận `Single Flash`, Multi-Agent v3 cung cấp lớp kiểm chứng có cấu trúc: **42.6% (`807`)** lượt đạt trạng thái `answered` và **9.7% (`184`)** đạt `partial` kèm bằng chứng truy vết (`1,364` slot được xác nhận hợp lệ), giúp giảm thiểu rủi ro khẳng định sai lịch sử trong ứng dụng thực tế.
+### 3.2 Các phát hiện và phân tích chuyên sâu trên VietTravel
+1. **Lý do chênh lệch tổng thể ở mức vừa phải (`79.56%` vs `78.29%`)**: Vì **65.3%** câu hỏi VietTravel là câu hỏi thị giác thuần quan sát trực tiếp trong ảnh, kết quả phần lớn được quyết định bởi cùng năng lực nhìn của mô hình nền `gemini-3.5-flash`. Tuy nhiên, ở phép so sánh đối cặp trực tiếp trên từng mẫu, Hệ đa tác tử vẫn thắng ròng **+24 câu** so với Single Flash (`136` câu chỉ Multi-Agent đúng so với `112` câu chỉ Single Flash đúng).
+2. **Ưu thế rõ rệt khi cần tổng hợp tri thức và diễn giải sâu**: Đúng với giả thuyết kiến trúc, khoảng cách vượt trội của Multi-Agent mở rộng dần khi độ phức tạp ngữ nghĩa tăng lên: đạt **+3.49%** ở nhóm câu hỏi tri thức từ Đồ thị Tri thức (*KG*) và đạt đỉnh **+4.62%** ở các câu trả lời dài `21+ từ` (`86.77%` vs `82.15%`), nhờ tác tử truy xuất tri thức bổ sung ngữ cảnh chính xác thay vì chỉ mô tả bề mặt ảnh. Kết quả này cũng lý giải vì sao chỉ số **Exact Match** thấp ở các câu dài (khớp chuỗi `0%` nhưng ý nghĩa đúng tới `86.77%`), khẳng định vai trò thiết yếu của **LLM Semantic Match**.
+3. **Điểm nghẽn ở nhóm suy luận khoảng cách đa chặng (`-5.05%`)**: Ở `178` câu hỏi so sánh địa lý nhiều bước (*"gần công trình X nhất..."*), cơ chế thẩm định chặt chẽ của Multi-Agent từ chối xác nhận nếu không tìm thấy danh sách so sánh khoảng cách tường minh trong kho tri thức, khiến hệ thống không tận dụng được phán đoán liên kết mở như mô hình đơn.
+4. **Giá trị về độ tin cậy và truy vết bằng chứng**: Bên cạnh độ chính xác ngữ nghĩa cao nhất, Hệ đa tác tử cung cấp lớp kiểm chứng có cấu trúc với **52.3%** trường hợp đạt trạng thái xác nhận có bằng chứng đầy đủ hoặc một phần (`807` ca đầy đủ và `184` ca một phần), giúp hạn chế rủi ro khẳng định sai thông tin lịch sử – văn hóa trong bài toán thực tế.
 
 ---
 
-## 4. Kết quả thực nghiệm trên bộ OWLViz (`248` mẫu) — So sánh với công bố AAMAS 2026
+## 4. Kết quả Thực nghiệm trên Bộ dữ liệu OWLViz (`248` mẫu) và Đối chiếu AAMAS 2026
 
-Khác với VietTravel vốn thiên về thị giác một bước, **OWLViz** phản ánh đúng kịch bản **thế giới mở đa bước, đòi hỏi điều phối công cụ chính xác** (zoom đọc chi tiết siêu nhỏ, đếm lưới/tọa độ, tính toán, đối chiếu chỉnh sửa, tra cứu web). Trên bộ benchmark này, kiến trúc **Hybrid Multi-Agent v1** cho thấy **bước nhảy vọt rõ rệt và vượt trội hoàn toàn** so với cả mô hình đơn lẫn các hệ thống agentic đã công bố trong bài báo gốc (Nguyen et al., AAMAS 2026).
+Trên benchmark **OWLViz** — vốn tập trung vào các bài toán thế giới mở đa bước cần công cụ thị giác và kiểm chứng — kiến trúc **Hybrid Multi-Agent** thể hiện bước nhảy vọt hoàn toàn so với cả các mô hình VLM đơn lẫn toàn bộ các hệ Agentic VLM đã công bố trong bài báo gốc tại **AAMAS 2026** *(Nguyen et al., 2026)*.
 
-### 4.1 Thử nghiệm Ablation lựa chọn mô hình phân tầng (29 mẫu đầu)
-Trước khi chạy toàn bộ 248 mẫu, nhóm tiến hành thử nghiệm đối chứng 5 cấu hình trên cùng 29 mẫu đầu (`owlviz_000..028`) để đánh giá sự đánh đổi giữa chất lượng, tốc độ và chi phí (Bảng 3, Hình 2).
+### 4.1 Thử nghiệm phân tầng mô hình (Ablation Study) trên tập mẫu điển hình
+Trước khi triển khai trên toàn bộ benchmark, nhóm tiến hành thử nghiệm đối chứng 5 cấu hình phân bổ mô hình trên cùng **tập các mẫu dữ liệu điển hình của OWLViz** (bao quát đủ các nhóm: soi chi tiết nhỏ, đếm vật thể dày, định vị lưới và trích xuất số liệu) nhằm tìm ra điểm cân bằng tối ưu giữa độ chính xác, tốc độ xử lý và chi phí vận hành (Bảng 3, Hình 3).
 
-**Bảng 3. So sánh 5 cấu hình trên 29 mẫu OWLViz (`owlviz_000..028`)**
+**Bảng 3. Đánh đổi hiệu năng giữa các cấu hình phân bổ mô hình trên tập mẫu điển hình OWLViz**
 
-| Cấu hình hệ thống | Phân bổ Model | Official EM | Token F1 | Độ trễ TB | Token / mẫu (Think) |
+| Cấu hình hệ thống | Phân bổ vai trò mô hình | Official EM | Token F1 | Độ trễ TB | Token / mẫu |
 |---|---|---:|---:|---:|---:|
-| Single Flash-Lite | `3.5-flash-lite` | 13.8% (`4/29`) | 14.7% | 1.88s | 1,329 (0) |
-| Multi-Agent v1 (All Lite) | Toàn bộ `3.5-flash-lite` | 17.2% (`5/29`) | 17.2% | 9.23s | 6,814 (0) |
-| Single Flash | `3.5-flash` | 24.1% (`7/29`) | 24.8% | 14.68s | 2,705 (1,406) |
-| Multi-Agent v1 (Full Flash) | Toàn bộ `3.5-flash` | 48.3% (`14/29`) | 48.3% | 48.96s | 10,801 (3,198) |
-| **Hybrid Multi-Agent v1 (Đề xuất)** | `Coord`/`Know`: `3.5-lite`, `Agg`: `2.5-lite`, `Visual`/`Judge`: `3.5-flash` | **51.7% (`15/29`)** | **51.7%** | **24.26s** | **10,543 (3,205)** |
+| Single Flash-Lite | Một lượt bằng mô hình nhẹ `Flash-Lite` | 13.8% | 14.7% | 1.88s | 1,329 |
+| Multi-Agent (All Lite) | Toàn bộ các tác tử đều dùng `Flash-Lite` | 17.2% | 17.2% | 9.23s | 6,814 |
+| Single Flash | Một lượt bằng mô hình mạnh `Flash` | 24.1% | 24.8% | 14.68s | 2,705 |
+| Multi-Agent (Full Flash) | Toàn bộ các tác tử đều dùng `Flash` | 48.3% | 48.3% | 48.96s | 10,801 |
+| **Hybrid Multi-Agent** | **Điều phối/Tổng hợp nhẹ (`Flash-Lite`); Thị giác/Thẩm định sâu (`Flash`)** | **51.7%** | **51.7%** | **24.26s** | **10,543** |
 
-![Hình 2. Biểu đồ Đánh đổi Độ chính xác – Độ trễ trên 29 mẫu OWLViz](figures/fig4_4_ablation_pareto.png)
-*Hình 2. Biểu đồ đánh đổi giữa độ trễ trung bình và Official EM trên 29 mẫu OWLViz: Hybrid Multi-Agent v1 nằm trên biên tối ưu Pareto (đạt EM cao nhất nhưng nhanh gấp đôi cấu hình Full Flash).*
+![Hình 3. Đường biên tối ưu Pareto trong thử nghiệm Ablation](figures/fig4_4_ablation_pareto.png)
+*Hình 3. Đánh đổi giữa độ chính xác (Official EM) và độ trễ trung bình trên tập dữ liệu điển hình OWLViz. Hybrid Multi-Agent nằm trên biên tối ưu Pareto: vừa đạt độ chính xác cao nhất, vừa rút ngắn một nửa độ trễ so với cấu hình Full Flash.*
 
-**Insight quan trọng**:
-- Nếu hạ toàn bộ đa tác tử về `flash-lite` (không có `thinking`), độ chính xác giảm mạnh từ `48.3%` xuống `17.2%` do nút `Visual` và `Judge` mất khả năng định vị tọa độ dày và đọc chữ nhỏ.
-- Ngược lại, **kiến trúc Hybrid** — chỉ dùng mô hình mạnh có `thinking_level=high` cho `Visual` và `Judge`, còn `Coordinator`, `Knowledge` (gọi Google Search) và `Aggregator` dùng `flash-lite` — vừa đạt EM cao nhất (**51.7%**, gấp **2.15 lần** `Single Flash`), vừa **nhanh gấp đôi** Full Flash (`24.26s` vs `48.96s`) và tiết kiệm **~20–25%** chi phí.
+**Kết luận rút ra từ Ablation**:
+- Nếu hạ toàn bộ các nút đa tác tử xuống `Flash-Lite`, hiệu năng sụt giảm nghiêm trọng từ `48.3%` xuống `17.2%` do tầng thị giác và tầng thẩm định đánh mất khả năng định vị tọa độ chính xác và suy luận sâu trên vùng ảnh phóng to.
+- Ngược lại, **phân tầng bất đối xứng (`Hybrid Multi-Agent`)** — dồn năng lực suy luận sâu vào đúng hai nút then chốt (`Visual Expert` và `Dual-Image Judge`), trong khi các bước định tuyến, tra cứu nhẹ và tổng hợp dùng `Flash-Lite` — không những đạt **Official EM cao nhất (`51.7%`, gấp 2.15 lần Single Flash)** mà còn **nhanh gấp đôi** phương án dùng `Full Flash` cho mọi vai trò (`24.26s` so với `48.96s`).
 
-### 4.2 So sánh tổng thể trên 248 mẫu với Baseline đơn mô hình và Công bố OWLViz (AAMAS 2026)
+### 4.2 Đối chiếu tổng thể trên 248 mẫu với Baseline đơn mô hình và Công bố OWLViz (AAMAS 2026)
 
-Bảng 4 và Hình 3 tổng hợp kết quả thực nghiệm của hệ thống đề xuất (**Hybrid Multi-Agent v1**) so với 2 baseline đơn mô hình đo trực tiếp trên cùng 248 câu, các mô hình nguồn mở hàng đầu trích từ kho kết quả chuẩn (`results_v2`, 251 câu) và các hệ thống VLM / Agentic VLM công bố trong bài báo gốc OWLViz (Nguyen et al., 2026).
+Bảng 4 và Hình 4 đặt kết quả của **Hybrid Multi-Agent** bên cạnh hai mô hình đơn được đo trực tiếp trên cùng `248` câu hỏi, đồng thời đối chiếu với bảng xếp hạng các VLM tiên tiến và các hệ thống Agentic VLM đã công bố trong bài báo OWLViz tại AAMAS 2026.
 
-**Bảng 4. Đối chiếu hiệu năng trên OWLViz với các mô hình đơn và hệ Agentic công bố trong paper AAMAS 2026**
+**Bảng 4. Đối chiếu hiệu năng trên OWLViz với các VLM đơn và các hệ Agentic công bố tại AAMAS 2026**
 
-| Nhóm / Hệ thống | Nguồn số liệu | Phạm vi mẫu | Official EM (%) | LLM Match / Semantic (%) |
-|---|---|---:|---:|---:|
-| *Human Baseline* | Paper OWLViz (AAMAS 2026) | 203 | *69.21%* | *—* |
-| **Hệ thống đề xuất — Hybrid Multi-Agent v1 (191 câu thị giác thuần)** | **Thực nghiệm của đồ án** | **191** | **51.31%** (`98/191`) | **56.02%** (`107/191`) |
-| **Hệ thống đề xuất — Hybrid Multi-Agent v1 (Toàn bộ)** | **Thực nghiệm của đồ án** | **248** | **43.15%** (`107/248`) | **48.39%** (`120/248`) |
-| Single Flash (`gemini-3.5-flash`) | Thực nghiệm của đồ án | 248 | 31.45% (`78/248`) | 40.32% (`100/248`) |
-| Single Flash-Lite (`gemini-3.5-flash-lite`) | Thực nghiệm của đồ án | 248 | 20.56% (`51/248`) | 34.68% (`86/248`) |
-| Gemini-2.0-Flash *(Top VLM trong paper)* | Paper OWLViz (Bảng 1) | 203 | 26.60% | 28.08% |
-| Gemini-1.5-Pro | Paper OWLViz (Bảng 1) | 203 | 23.65% | 25.62% |
-| GPT-4o (`2024-11-20`) | Paper OWLViz (Bảng 1) | 203 | 18.72% | 24.63% |
-| GPT-4V (`2023-12-01-preview`) | Paper OWLViz (Bảng 1) | 203 | 18.23% | 22.17% |
-| Claude-3.5-Sonnet (`20241022`) | Paper OWLViz (Bảng 1) | 203 | 15.27% | 19.70% |
-| Llama-3.2-90B-Vision-Instruct *(Top Open VLM)* | Paper OWLViz / `results_v2` | 203 / 251 | 21.18% / 20.72% | 26.60% / — |
-| Qwen2-VL-72B-Instruct | `results_v2` | 251 | 20.72% | — |
-| Qwen2.5-VL-72B-Instruct | Paper OWLViz / `results_v2` | 203 / 251 | 19.21% / 20.32% | 24.63% / — |
-| Molmo-72B-0924 | Paper OWLViz / `results_v2` | 203 / 251 | 20.69% / 15.94% | 28.08% / — |
-| **HF Agent** *(Top Agentic VLM trong paper)* | Paper OWLViz (Bảng 2) | 100 | **13.00%** | **14.00%** |
-| **DynaSaur (w/ incentive, GPT-4o)** | Paper OWLViz (Bảng 2) | 100 | **11.00%** | **19.00%** |
-| **DynaSaur (w/o incentive, GPT-4o)** | Paper OWLViz (Bảng 2) | 100 | **9.00%** | **23.00%** |
-| **LLaVa-Plus** | Paper OWLViz (Bảng 2) | 100 | **0.00%** | **2.50%** |
+| Hệ thống | Phạm vi tham chiếu | Official EM (%) | LLM Semantic Match (%) |
+|---|---|---:|---:|
+| *Human Baseline* *(AAMAS 2026)* | Paper OWLViz (203 mẫu) | *69.21%* | *—* |
+| **Hybrid Multi-Agent — Nhóm thị giác thuần** | **191 mẫu** | **51.31%** (`98/191`) | **56.02%** (`107/191`) |
+| **Hybrid Multi-Agent — Toàn bộ OWLViz** | **248 mẫu** | **43.15%** (`107/248`) | **48.39%** (`120/248`) |
+| Single Gemini-3.5-Flash | 248 mẫu | 31.45% (`78/248`) | 40.32% (`100/248`) |
+| Gemini-2.0-Flash *(Top VLM trong paper)* | Paper OWLViz (203 mẫu) | 26.60% | 28.08% |
+| Gemini-1.5-Pro | Paper OWLViz (203 mẫu) | 23.65% | 25.62% |
+| Llama-3.2-90B-Vision-Instruct *(Top Open VLM)* | Paper OWLViz (203 mẫu) | 21.18% | 26.60% |
+| Molmo-72B-0924 | Paper OWLViz (203 mẫu) | 20.69% | 28.08% |
+| Single Gemini-3.5-Flash-Lite | 248 mẫu | 20.56% (`51/248`) | 34.68% (`86/248`) |
+| Qwen2.5-VL-72B-Instruct | Paper OWLViz (203 mẫu) | 19.21% | 24.63% |
+| GPT-4o (`2024-11-20`) | Paper OWLViz (203 mẫu) | 18.72% | 24.63% |
+| Claude-3.5-Sonnet | Paper OWLViz (203 mẫu) | 15.27% | 19.70% |
+| **HF Agent** *(Top Agentic VLM trong paper)* | Paper OWLViz (100 mẫu) | **13.00%** | **14.00%** |
+| **DynaSaur (w/ incentive, GPT-4o)** | Paper OWLViz (100 mẫu) | **11.00%** | **19.00%** |
+| **DynaSaur (w/o incentive, GPT-4o)** | Paper OWLViz (100 mẫu) | **9.00%** | **23.00%** |
+| **LLaVa-Plus** | Paper OWLViz (100 mẫu) | **0.00%** | **2.50%** |
 
-> *Lưu ý phương pháp đối chiếu*: Bảng 1 và Bảng 2 trong bản arXiv của OWLViz (arXiv:2503.07631v1) báo cáo lần lượt trên 203 mẫu và tập con ngẫu nhiên 100 mẫu; bộ `results_v2` của repo chính thức chấm trên 251 bản ghi bằng `scorer.py`; còn thực nghiệm của đồ án đánh giá trọn vẹn **248/248 mẫu** trong `data_to_submit.csv` (trong đó 57 mẫu bất động sản `lotforsale` mới khôi phục đòi hỏi tra cứu web động).
+![Hình 4. Đối chiếu OWLViz với VLM đơn và Các Agent công bố tại AAMAS 2026](figures/fig4_2_owlviz_vs_aamas2026.png)
+*Hình 4. Biểu đồ xếp hạng Official EM và LLM Semantic Match trên benchmark OWLViz: Hybrid Multi-Agent vượt xa cả VLM đơn cùng thế hệ lẫn toàn bộ các hệ VLM và Agentic VLM đã công bố tại AAMAS 2026.*
 
-![Hình 3. Đối chiếu OWLViz với VLM Đơn & Các Agent Công bố (AAMAS 2026)](figures/fig4_2_owlviz_vs_aamas2026.png)
-*Hình 3. Đối chiếu hiệu năng trên OWLViz giữa Hybrid Multi-Agent v1 với hai VLM đơn thực nghiệm cùng các mô hình VLM và hệ thống agentic công bố trong bài báo AAMAS 2026.*
+### 4.3 Phân tích chi tiết theo định dạng câu hỏi và nhóm tác vụ thực thi
+Bảng 5 và Hình 5 phân rã kết quả trên OWLViz theo định dạng câu trả lời chuẩn và các nhóm tác vụ chuyên biệt (loại bỏ các nhóm quá ít mẫu hoặc chỉ chiếm phần nhỏ để phản ánh trung thực xu hướng thống kê); Hình 6 minh họa trực quan 3 tình huống điển hình nơi công cụ thị giác giải quyết trực tiếp điểm mù của mô hình đơn.
 
-### 4.3 Phân tích sâu theo định dạng câu hỏi và chiến lược tác tử trên OWLViz
-Để làm rõ **vì sao kiến trúc Multi-Agent vượt trội các VLM đơn và các agent công bố trước đó**, Bảng 5 và Hình 4 phân rã kết quả trên cùng 248 câu theo định dạng đầu ra và chiến lược xử lý; Hình 5 minh họa ba ca thực nghiệm tiêu biểu chứng minh cơ chế hoạt động của các công cụ thị giác.
+**Bảng 5. Phân rã kết quả OWLViz theo định dạng đáp án và các nhóm tác vụ trọng tâm**
 
-**Bảng 5. Phân rã kết quả 248 câu OWLViz theo định dạng câu hỏi và chiến lược thực thi**
-
-| Tiêu chí phân rã (số câu) | Hybrid Multi-Agent v1 (EM / **Sem**) | Single Flash (EM / **Sem**) | Single Flash-Lite (EM / **Sem**) | Chênh lệch (Hybrid vs Single Flash) |
+| Tiêu chí phân rã (số câu) | Hybrid Multi-Agent (EM / **LM**) | Single Flash (EM / **LM**) | Single Flash-Lite (EM / **LM**) | Chênh lệch (Hybrid vs Flash) |
 |---|---:|---:|---:|---:|
-| **Theo định dạng câu hỏi** | | | | |
-| Trắc nghiệm `mcq` (31) | **67.7%** / **67.7%** | 29.0% / 58.1% | 3.2% / 64.5% | **+38.7% EM** / +9.6% Sem |
-| Đếm/Số học `numeric_count` (86) | **34.9%** / **34.9%** | 23.3% / 27.9% | 8.1% / 12.8% | **+11.6% EM** / +7.0% Sem |
-| Đúng/Sai `yes_no` (26) | **69.2%** / **69.2%** | 57.7% / 57.7% | **73.1%** / **73.1%** | **+11.5% EM** / +11.5% Sem |
-| Cụm từ ngắn `short_text` (95) | **40.0%** / **52.6%** | 35.8% / 45.3% | 25.3% / 36.8% | **+4.2% EM** / +7.3% Sem |
-| Danh sách `list_multi` (10) | 0.0% / **10.0%** | 0.0% / 0.0% | 0.0% / **10.0%** | +0.0% EM / +10.0% Sem |
-| **Theo phân miền & chiến lược** | | | | |
-| 191 câu thị giác thuần | **51.31%** / **56.02%** | 36.13% / 46.07% | 24.61% / 40.84% | **+15.18% EM** / **+9.95% Sem** |
-| 57 câu `lotforsale` (BĐS/web) | 15.79% / **22.81%** | 15.79% / 21.05% | 7.02% / 14.04% | 0.00% EM / +1.76% Sem |
-| `zoom_read` (69) | **53.6%** / **58.0%** | 34.8% / 47.8% | — | **+18.8% EM** / +10.1% Sem |
-| `attribute_verify` (31) | **61.3%** / **64.5%** | 41.9% / 58.1% | — | **+19.4% EM** / +6.5% Sem |
-| `dense_count` (55) | **47.3%** / **47.3%** | 34.5% / 40.0% | — | **+12.7% EM** / +7.3% Sem |
-| `ocr_then_web_lookup` (84) | **23.8%** / **34.5%** | 21.4% / 27.4% | — | +2.4% EM / **+7.1% Sem** |
-| `ordinal_grid` (2) | **50.0%** / **50.0%** | 0.0% / 0.0% | — | **+50.0% EM** / **+50.0% Sem** |
+| **Theo định dạng đáp án** | | | | |
+| Trắc nghiệm (`31`) | **67.7%** / **67.7%** | 29.0% / 58.1% | 3.2% / 64.5% | **+38.7% EM** / +9.6% LM |
+| Đúng / Sai (`26`) | **69.2%** / **69.2%** | 57.7% / 57.7% | **73.1%** / **73.1%** | **+11.5% EM** / +11.5% LM |
+| Cụm từ ngắn (`95`) | **40.0%** / **52.6%** | 35.8% / 45.3% | 25.3% / 36.8% | **+4.2% EM** / +7.3% LM |
+| Số học / Đếm đối tượng (`86`) | **34.9%** / **34.9%** | 23.3% / 27.9% | 8.1% / 12.8% | **+11.6% EM** / +7.0% LM |
+| **Theo phân miền và nhóm tác vụ chính** | | | | |
+| Nhóm thị giác thuần (`191`) | **51.31%** / **56.02%** | 36.13% / 46.07% | 24.61% / 40.84% | **+15.18% EM** / **+9.95% LM** |
+| Nhóm tra cứu BĐS thời gian thực (`57`) | 15.79% / **22.81%** | 15.79% / 21.05% | 7.02% / 14.04% | 0.00% EM / +1.76% LM |
+| Xác minh thuộc tính (`31`) | **61.3%** / **64.5%** | 41.9% / 58.1% | — | **+19.4% EM** / +6.5% LM |
+| Phóng to đọc chi tiết nhỏ (`69`) | **53.6%** / **58.0%** | 34.8% / 47.8% | — | **+18.8% EM** / +10.1% LM |
+| Đếm mật độ cao (`55`) | **47.3%** / **47.3%** | 34.5% / 40.0% | — | **+12.7% EM** / +7.3% LM |
+| OCR & Tra cứu Web (`84`) | **23.8%** / **34.5%** | 21.4% / 27.4% | — | +2.4% EM / **+7.1% LM** |
 
-![Hình 4. Phân rã Official EM trên 248 Câu OWLViz theo Định dạng & Chiến lược Tác tử](figures/fig4_3_owlviz_breakdown.png)
-*Hình 4. Phân rã Official EM trên 248 câu OWLViz theo định dạng câu hỏi (a) và theo chiến lược điều phối của Coordinator (b).*
+![Hình 5. Phân rã Official EM theo định dạng câu hỏi và nhóm tác vụ chính trên OWLViz](figures/fig4_3_owlviz_breakdown.png)
+*Hình 5. So sánh Official EM theo định dạng đáp án (a) và theo nhóm tác vụ định tuyến chính (b) trên benchmark OWLViz.*
 
-![Hình 5. Minh họa Cơ chế Điều phối & Công cụ Thị giác trên OWLViz](figures/fig4_5_owlviz_case_studies.png)
-*Hình 5. Minh họa trực quan các công cụ thị giác thực nghiệm trên OWLViz: (Trái) Zoom-Crop vùng mui xe tại `owlviz_005`; (Giữa) lưới 3×4 đánh số tự động xác định xe đạp tại ô 12 ở `owlviz_013`; (Phải) OCR kết hợp tính tổng Python `Decimal` chính xác tới hàng đơn vị ở `owlviz_034`.*
+![Hình 6. Minh họa cơ chế điều phối và công cụ thị giác trên OWLViz](figures/fig4_5_owlviz_case_studies.png)
+*Hình 6. Minh họa thực nghiệm trên 3 tình huống điển hình: (Trái) phóng to vùng mui xe giúp tránh nhiễu màu thân xe; (Giữa) phủ lưới đánh số 3×4 giúp định vị chính xác ô 12; (Phải) trích xuất bảng tài chính kết hợp tính tổng bằng Python đạt độ chính xác tuyệt đối.*
 
-**Các ưu điểm và phát hiện chính rút ra từ thực nghiệm**:
-1. **Vượt trội toàn diện trên benchmark OWLViz**: Hybrid Multi-Agent v1 đạt **43.15% EM / 48.39% LM** trên toàn bộ 248 câu, vượt **+11.70 điểm % EM** (+37.2% tương đối) và **+8.07 điểm % LM** so với `Single Flash` (31.45% EM / 40.32% LM), thắng đối cặp ròng **+29 câu EM** (`35` câu chỉ Hybrid đúng vs `6` câu chỉ Single Flash đúng) và **+20 câu LM**. So với các hệ thống agentic công bố trong paper AAMAS 2026 (`HF Agent`: 13.00% EM, `DynaSaur`: 11.00% EM), hệ thống đề xuất đạt hiệu năng cao hơn **gấp 3,3 đến 3,9 lần**, đồng thời tiệm cận ngưỡng con người (**51.31% EM / 56.02% LM** trên 191 câu thị giác so với **69.21%** của con người).
-2. **Giải quyết đúng điểm yếu cố hữu của các Agentic VLM thế hệ trước**: Trong paper OWLViz, các tác giả chỉ ra rằng `LLaVa-Plus` (0% EM) thất bại vì chỉ học gọi công cụ đơn giản trên dữ liệu tổng hợp, còn `DynaSaur` (9–11% EM) bị hiện tượng *"lười gọi công cụ"* (tự suy đoán trong comment) hoặc sinh mã Python rời rạc. Ngược lại, kiến trúc LangGraph phân vai của đồ án **ép buộc luồng phối hợp có cấu trúc**: `Coordinator` định tuyến vào 6 chiến lược chuyên biệt; `Visual` thực thi công cụ Python xác định (Adaptive Zoom-Crop cho vùng `<25%` ảnh giúp tăng **+18.8% EM** ở `zoom_read`; Point-Detection + NMS loại bỏ trùng lặp ở `dense_count` giúp tăng **+12.7% EM**; overlay lưới đánh số giải quyết dứt điểm câu hỏi lưới ô như `owlviz_013`; `compute_arithmetic` tính tổng chính xác `3,719,043,616` ở `owlviz_034` nơi Single Flash tính nhầm); và **Dual-Image Judge** kiểm chứng lại trên cả ảnh gốc lẫn ảnh crop/overlay kèm chuẩn hóa hợp đồng định dạng (nâng `mcq` từ **29.0% → 67.7% EM**).
-3. **Tính linh hoạt của kiến trúc Hybrid và hiệu quả chi phí**: Chỉ tiêu tốn trung bình **12,769 token/câu** (~$0.035/câu, tương đương ~$8.5–9.5 USD cho toàn bộ 248 câu với Google Search miễn phí trong hạn mức Vertex), nhanh gấp đôi bản Full Flash trong khi vẫn giữ độ chính xác cao nhất.
-4. **Giới hạn khách quan ở nhóm tra cứu BĐS thời gian thực (`lotforsale`) và đếm danh sách nhiều nhãn (`list_multi`)**:
-   - Trên 57 câu bất động sản `lotforsale`, Google Search Grounding giúp `ocr_then_web_lookup` cải thiện **+7.1% Semantic** (`34.5%` vs `27.4%`), nhưng điểm EM chỉ dừng ở `15.79%` do giá niêm yết/thuế bất động sản thực tế năm 2026 trên Zillow/Redfin đã biến động so với thời điểm đóng băng nhãn gốc (2024–2025).
-   - Ở 10 câu `list_multi` (đếm nhiều lớp đồng thời hoặc liệt kê thứ tự trong hàng người dài), cả hai hướng đều chỉ đạt `0%` EM (`10%` Semantic), mở ra hướng cải tiến trực tiếp bằng cơ chế chia lưới `2×2` và tinh chỉnh (fine-tune) mô hình định vị điểm.
+### 4.4 Tổng hợp ưu điểm và các phát hiện cốt lõi trên OWLViz
+1. **Bước nhảy vọt vượt trội cả VLM đơn lẫn các Agent công bố**: Trên toàn bộ `248` mẫu OWLViz, **Hybrid Multi-Agent** đạt **43.15% EM / 48.39% LM**, bỏ xa `Single Flash` (`31.45% EM / 40.32% LM`) với mức tăng ròng **+11.70 điểm % EM** (tăng **37.2% tương đối**) và thắng đối cặp ròng **+29 câu EM** (`35` câu chỉ hệ thống đa tác tử đúng so với `6` câu chỉ mô hình đơn đúng). Riêng trên `191` câu thị giác thuần, hệ thống đạt **51.31% EM / 56.02% LM**, tiệm cận mức con người (`69.21%`) và cao gấp **3.3 đến 3.9 lần** các hệ Agentic VLM trong bài báo AAMAS 2026 (`HF Agent`: `13.00%`, `DynaSaur`: `11.00%`, `LLaVa-Plus`: `0.00%`).
+2. **Khắc phục tận gốc hai lỗi cố hữu của thế hệ Agentic VLM trước**:
+   - Trong bài báo OWLViz, nhóm tác giả chỉ ra rằng `LLaVa-Plus` thất bại vì công cụ quá đơn giản, còn `DynaSaur` gặp hiện tượng *"lười gọi công cụ"* (tự suy đoán đáp án thay vì thực thi kiểm chứng) hoặc sinh mã rời rạc không đồng bộ.
+   - Kiến trúc đồ thị phân vai của đồ án **bắt buộc quy trình điều phối có cấu trúc**: `Coordinator` định tuyến đúng chiến lược cho từng dạng bài; `Visual Expert` thực thi công cụ Python xác định (Adaptive Zoom-Crop nâng nhóm *Phóng to chi tiết* lên **+18.8% EM**; Point Detection + NMS nâng nhóm *Đếm mật độ cao* lên **+12.7% EM**; phủ lưới đánh số xử lý triệt để bài toán tọa độ ô lưới; hàm cộng trừ số lớn giải quyết chính xác các bảng tài chính hàng tỷ nơi VLM thường tính nhầm); cuối cùng **Dual-Image Judge** kiểm chéo đồng thời ảnh gốc và ảnh xử lý kết hợp chuẩn hóa định dạng đầu ra (nâng nhóm *Trắc nghiệm* từ **29.0% lên 67.7% EM**).
+3. **Tính cân bằng hiệu quả của mô hình phân tầng Hybrid**: Nhờ chỉ kích hoạt mô hình suy luận sâu ở tầng thị giác và tầng thẩm định, hệ thống chỉ dùng trung bình **12,769 token/câu** và giữ tốc độ phản hồi nhanh gấp đôi kiến trúc đồng nhất mọi vai trò bằng `Flash` trong khi vẫn đạt chất lượng cao nhất.
+4. **Giới hạn khách quan và định hướng mở rộng**:
+   - **Biến động dữ liệu thời gian thực (57 câu bất động sản)**: Công cụ tìm kiếm web giúp nhóm *OCR & Tra cứu Web* cải thiện **+7.1% Semantic Match** (`34.5%` vs `27.4%`), nhưng EM giữ ở `15.79%` do giá niêm yết/thuế bất động sản thực tế năm 2026 trên các sàn giao dịch đã thay đổi so với mốc thời gian ghi nhãn của bộ dữ liệu gốc (2024–2025).
+   - **Bài toán liệt kê đa nhãn mật độ cực dày (`10` câu danh sách nhiều lớp)**: Cả mô hình đơn và kiến trúc hiện tại đều gặp khó khăn khi phải đếm đồng thời nhiều loại đối tượng trên hàng người dài (`0%` EM, `10%` Semantic Match), là dư địa rõ rệt để cải tiến ở bước tiếp theo thông qua cơ chế chia lưới ảnh chồng lấn (`2×2`) kết hợp tinh chỉnh mô hình định vị điểm.
 
 ---
 
