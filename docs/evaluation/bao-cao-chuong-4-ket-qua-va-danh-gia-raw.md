@@ -116,35 +116,35 @@ Trước khi triển khai trên toàn bộ benchmark, nhóm tiến hành thử n
 
 Bảng 4 và Hình 4 đặt kết quả của **Hybrid Multi-Agent** và hai mô hình đơn thực nghiệm trên `248` câu hỏi OWLViz bên cạnh bảng xếp hạng đầy đủ các VLM thương mại, VLM nguồn mở, Tool-Calling Agents và GUI Agents được công bố chính thức trong bài báo OWLViz tại AAMAS 2026 [1].
 
-**Bảng 4. Đối chiếu hiệu năng trên OWLViz (`248` câu hỏi) với các VLM đơn, Tool-Calling Agents và GUI Agents công bố tại AAMAS 2026**
+**Bảng 4. Đối chiếu hiệu năng trên OWLViz (`248` câu hỏi) với các VLM đơn, Tool-Calling Agents và GUI Agents công bố tại AAMAS 2026 [1]**
 
-| Hệ thống | Nhóm kiến trúc / Nguồn công bố | Official EM (%) | LLM Semantic Match (%) |
+| Hệ thống | Nhóm kiến trúc | Official EM (%) | LLM Semantic Match (%) |
 |---|---|---:|---:|
-| *Human Baseline* | Đánh giá con người *(AAMAS 2026 [1])* | *69.21%* | *—* |
+| *Human Baseline* | Đánh giá con người | *69.21%* | *—* |
 | **Hybrid Multi-Agent** | **Hệ đa tác tử đề xuất** | **43.15%** (`107/248`) | **48.39%** (`120/248`) |
 | Single Gemini-3.5-Flash | VLM đơn đối chứng | 31.45% (`78/248`) | 40.32% (`100/248`) |
 | Single Gemini-3.5-Flash-Lite | VLM đơn nhẹ đối chứng | 20.56% (`51/248`) | 34.68% (`86/248`) |
-| Gemini-2.5-Pro *(Top Proprietary VLM)* | VLM thương mại *(AAMAS 2026 [1])* | 21.51% | 27.09% |
-| Gemini-2.0-Flash | VLM thương mại *(AAMAS 2026 [1])* | 21.51% | 24.30% |
-| Gemini-1.5-Pro | VLM thương mại *(AAMAS 2026 [1])* | 19.52% | 21.91% |
-| GPT-4o (`2024-11-20`) | VLM thương mại *(AAMAS 2026 [1])* | 16.33% | 19.52% |
-| Gemini-2.5-Flash | VLM thương mại *(AAMAS 2026 [1])* | 15.54% | 25.50% |
-| GPT-4V | VLM thương mại *(AAMAS 2026 [1])* | 14.34% | 20.00% |
-| Claude-3.5-Sonnet | VLM thương mại *(AAMAS 2026 [1])* | 11.55% | 19.92% |
-| Llama-3.2-90B-Vision-Instruct *(Top Open VLM)* [6] | VLM nguồn mở lớn *(AAMAS 2026 [1])* | 20.72% | 24.70% |
-| Qwen2.5-VL-72B-Instruct | VLM nguồn mở lớn *(AAMAS 2026 [1])* | 20.32% | 26.29% |
-| Qwen2-VL-72B-Instruct | VLM nguồn mở lớn *(AAMAS 2026 [1])* | 19.92% | 25.90% |
-| InternVL3-38B | VLM nguồn mở lớn *(AAMAS 2026 [1])* | 16.73% | 23.11% |
-| Molmo-72B-0924 [7] | VLM nguồn mở lớn *(AAMAS 2026 [1])* | 15.94% | 22.71% |
-| LLaVa-v1.5-7B *(Top Small Open VLM)* | VLM nguồn mở nhỏ *(AAMAS 2026 [1])* | 18.33% | 19.92% |
-| **HF Agent** *(GPT-4o — Top Agent EM)* | Tool-Calling Agent *(AAMAS 2026 [1])* | **18.32%** | **24.08%** |
-| **DynaSaur** *(GPT-4o — Top Agent LM)* [4] | Tool-Calling Agent *(AAMAS 2026 [1])* | **16.23%** | **26.67%** |
-| GPT4Tools *(Vicuna-7B)* | Tool-Calling Agent *(AAMAS 2026 [1])* | 11.15% | 14.34% |
-| HYDRA *(GPT-4o)* | Tool-Calling Agent *(AAMAS 2026 [1])* | 10.75% | 12.35% |
-| ViperGPT *(GPT-4o)* [5] | Tool-Calling Agent *(AAMAS 2026 [1])* | 7.56% | 12.35% |
-| LLaVa-Plus *(GPT-4o)* [3] | Tool-Calling Agent *(AAMAS 2026 [1])* | 0.00% | 2.50% |
-| ShowUI *(GPT-4o + ShowUI-2B)* | GUI Agent *(AAMAS 2026 [1])* | 0.00% | 12.80% |
-| UI-TARS *(GPT-4o + UI-TARS-2B)* | GUI Agent *(AAMAS 2026 [1])* | 0.00% | 12.31% |
+| Gemini-2.5-Pro *(Top Proprietary VLM)* | VLM thương mại | 21.51% | 27.09% |
+| Gemini-2.0-Flash | VLM thương mại | 21.51% | 24.30% |
+| Gemini-1.5-Pro | VLM thương mại | 19.52% | 21.91% |
+| GPT-4o (`2024-11-20`) | VLM thương mại | 16.33% | 19.52% |
+| Gemini-2.5-Flash | VLM thương mại | 15.54% | 25.50% |
+| GPT-4V | VLM thương mại | 14.34% | 20.00% |
+| Claude-3.5-Sonnet | VLM thương mại | 11.55% | 19.92% |
+| Llama-3.2-90B-Vision-Instruct *(Top Open)* [6] | VLM nguồn mở lớn | 20.72% | 24.70% |
+| Qwen2.5-VL-72B-Instruct | VLM nguồn mở lớn | 20.32% | 26.29% |
+| Qwen2-VL-72B-Instruct | VLM nguồn mở lớn | 19.92% | 25.90% |
+| InternVL3-38B | VLM nguồn mở lớn | 16.73% | 23.11% |
+| Molmo-72B-0924 [7] | VLM nguồn mở lớn | 15.94% | 22.71% |
+| LLaVa-v1.5-7B *(Top Small Open)* | VLM nguồn mở nhỏ | 18.33% | 19.92% |
+| **HF Agent** *(GPT-4o — Top Agent EM)* | Tool-Calling Agent | **18.32%** | **24.08%** |
+| **DynaSaur** *(GPT-4o — Top Agent LM)* [4] | Tool-Calling Agent | **16.23%** | **26.67%** |
+| GPT4Tools *(Vicuna-7B)* | Tool-Calling Agent | 11.15% | 14.34% |
+| HYDRA *(GPT-4o)* | Tool-Calling Agent | 10.75% | 12.35% |
+| ViperGPT *(GPT-4o)* [5] | Tool-Calling Agent | 7.56% | 12.35% |
+| LLaVa-Plus *(GPT-4o)* [3] | Tool-Calling Agent | 0.00% | 2.50% |
+| ShowUI *(GPT-4o + ShowUI-2B)* | GUI Agent | 0.00% | 12.80% |
+| UI-TARS *(GPT-4o + UI-TARS-2B)* | GUI Agent | 0.00% | 12.31% |
 
 ![Hình 4. Đối chiếu OWLViz với VLM đơn và Các Agent công bố tại AAMAS 2026](figures/fig4_2_owlviz_vs_aamas2026.png)
 *Hình 4. Biểu đồ xếp hạng Official EM và LLM Semantic Match trên benchmark OWLViz: Hybrid Multi-Agent vượt xa cả VLM đơn cùng thế hệ lẫn toàn bộ các hệ VLM và Agentic VLM đã công bố tại AAMAS 2026.*
@@ -154,18 +154,18 @@ Bảng 5 và Hình 5 phân rã kết quả trên OWLViz theo định dạng câu
 
 **Bảng 5. Phân rã kết quả OWLViz theo định dạng đáp án và các nhóm tác vụ trọng tâm**
 
-| Tiêu chí phân rã (số câu) | Hybrid Multi-Agent (EM / **LM**) | Single Flash (EM / **LM**) | Single Flash-Lite (EM / **LM**) | Chênh lệch (Hybrid vs Flash) |
+| Tiêu chí phân rã (số câu) | Hybrid Multi-Agent (EM / **LM**) | Single Flash (EM / **LM**) | Single Flash-Lite (EM / **LM**) | Chênh lệch (EM / **LM**) |
 |---|---:|---:|---:|---:|
 | **Theo định dạng đáp án** | | | | |
-| Trắc nghiệm (`31`) | **67.7%** / **67.7%** | 29.0% / 58.1% | 3.2% / 64.5% | **+38.7% EM** / +9.6% LM |
-| Đúng / Sai (`26`) | **69.2%** / **69.2%** | 57.7% / 57.7% | **73.1%** / **73.1%** | **+11.5% EM** / +11.5% LM |
-| Cụm từ ngắn (`95`) | **40.0%** / **52.6%** | 35.8% / 45.3% | 25.3% / 36.8% | **+4.2% EM** / +7.3% LM |
-| Số học / Đếm đối tượng (`86`) | **34.9%** / **34.9%** | 23.3% / 27.9% | 8.1% / 12.8% | **+11.6% EM** / +7.0% LM |
+| Trắc nghiệm (`31`) | **67.7%** / **67.7%** | 29.0% / 58.1% | 3.2% / 64.5% | **+38.7%** / +9.6% |
+| Đúng / Sai (`26`) | **69.2%** / **69.2%** | 57.7% / 57.7% | **73.1%** / **73.1%** | **+11.5%** / +11.5% |
+| Cụm từ ngắn (`95`) | **40.0%** / **52.6%** | 35.8% / 45.3% | 25.3% / 36.8% | **+4.2%** / +7.3% |
+| Số học / Đếm đối tượng (`86`) | **34.9%** / **34.9%** | 23.3% / 27.9% | 8.1% / 12.8% | **+11.6%** / +7.0% |
 | **Theo nhóm tác vụ định tuyến chính** | | | | |
-| Xác minh thuộc tính (`31`) | **61.3%** / **64.5%** | 41.9% / 58.1% | — | **+19.4% EM** / +6.5% LM |
-| Phóng to đọc chi tiết nhỏ (`69`) | **53.6%** / **58.0%** | 34.8% / 47.8% | — | **+18.8% EM** / +10.1% LM |
-| Đếm mật độ cao (`55`) | **47.3%** / **47.3%** | 34.5% / 40.0% | — | **+12.7% EM** / +7.3% LM |
-| OCR & Tra cứu Web (`84`) | **23.8%** / **34.5%** | 21.4% / 27.4% | — | +2.4% EM / **+7.1% LM** |
+| Xác minh thuộc tính (`31`) | **61.3%** / **64.5%** | 41.9% / 58.1% | — | **+19.4%** / +6.5% |
+| Phóng to đọc chi tiết nhỏ (`69`) | **53.6%** / **58.0%** | 34.8% / 47.8% | — | **+18.8%** / +10.1% |
+| Đếm mật độ cao (`55`) | **47.3%** / **47.3%** | 34.5% / 40.0% | — | **+12.7%** / +7.3% |
+| OCR & Tra cứu Web (`84`) | **23.8%** / **34.5%** | 21.4% / 27.4% | — | +2.4% / **+7.1%** |
 
 ![Hình 5. Phân rã Official EM theo định dạng câu hỏi và nhóm tác vụ chính trên OWLViz](figures/fig4_3_owlviz_breakdown.png)
 *Hình 5. So sánh Official EM theo định dạng đáp án (a) và theo nhóm tác vụ định tuyến chính (b) trên benchmark OWLViz.*
