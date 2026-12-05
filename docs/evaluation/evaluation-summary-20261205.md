@@ -69,6 +69,23 @@
   4. `owlviz_062` (`6th, 18th` → `6th, 15th`): chỉ khoanh 2 người đội mũ thay vì đánh dấu toàn hàng rồi đếm bằng code.
   5. Dư thừa miền di sản (`recog=unrecognized` 10/10 mẫu) và dịch 2 chiều Anh → Việt → Anh ở `draft_response`.
 
+### 2.3 Kết quả **Hybrid Multi-Agent v1** trên toàn bộ **`248 / 248`** mẫu OWLViz (`data_to_submit.csv`)
+*(Profile [owlviz-multiagent-v1-hybrid.yaml](file:///D:/Projects/doan/doan_demo/config/evaluation/owlviz-multiagent-v1-hybrid.yaml): `coordinator`/`knowledge` dùng `3.5-flash-lite`, `aggregator` dùng `2.5-flash-lite`, `visual`/`judge` giữ `3.5-flash` với Adaptive Zoom-Crop, Grid/Point-Count NMS, Python Arithmetic, Vertex Google Search Grounding và Dual-Image Judge.)*
+
+| Hệ thống (n=248) | Official EM | Relaxed Opt EM | Token F1 | **LLM Semantic Match** | Mean (s) | Token/mẫu |
+|---|---:|---:|---:|---:|---:|---:|
+| **🏆 Hybrid Multi-Agent v1** *(2 tech fail)* | **43.15%** (`107/248`) | **43.15%** | **49.63%** | **48.39%** (`120/248`) | 31.33s | 12,769 |
+| **Single Flash** (`3.5-flash`) | 31.45% (`78/248`) | 31.85% | 36.74% | 40.32% (`100/248`) | 10.66s | 2,537 |
+| **Single Flash-Lite** (`3.5-flash-lite`) | 20.56% (`51/248`) | 21.37% | 25.86% | 34.68% (`86/248`) | 1.74s | 1,320 |
+
+- **Phân tách 191 mẫu thị giác vs 57 mẫu bất động sản (`lotforsale`)**:
+  - **191 mẫu thị giác**: Hybrid đạt **EM `51.31%` (`98/191`, `+15.18%` so với Single Flash `36.13%`)** | **F1 `57.52%`** | **Semantic `56.02%` (`+9.95%` so với Single Flash `46.07%`)**.
+  - **57 mẫu `lotforsale`**: Hybrid đạt EM `15.79%`, F1 **`23.20%`** (vs `19.75%`), Semantic **`22.81%`** (vs `21.05%`) — giới hạn chủ yếu do các tin rao BĐS 2024/2025 thay đổi giá/thuế theo thời điểm tra cứu web.
+- **Vượt Single Flash trên mọi nhóm chiến lược**: `zoom_read` (`+18.8%` EM / `+10.1%` Sem), `dense_count` (`+12.7%` EM / `+7.3%` Sem), `attribute_verify` (`+19.4%` EM / `+6.5%` Sem), `ocr_then_web_lookup` (`+2.4%` EM / `+7.1%` Sem), `ordinal_grid` (`+50.0%` EM).
+- **So sánh đối cặp (Hybrid vs Single Flash, n=248)**:
+  - **Official EM**: Cùng đúng `72` | Chỉ Hybrid đúng **`35`** | Chỉ Single Flash đúng **`6`** (**Hybrid thắng ròng `+29` câu**).
+  - **Semantic Match**: Cùng đúng `88` | Chỉ Hybrid đúng **`32`** | Chỉ Single Flash đúng **`12`** (**Hybrid thắng ròng `+20` câu**).
+
 ---
 
 ## 3. Hướng cải tiến & Fine-tune (giữ nguyên luồng kiến trúc gốc)
