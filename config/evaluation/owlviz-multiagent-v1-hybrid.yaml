@@ -1,0 +1,34 @@
+# OWLViz Hybrid profile: flash-lite for routing/search/aggregation, flash for visual & judge.
+extends: owlviz-multiagent-v1.yaml
+workflow_version: owlviz-multiagent-v1-hybrid
+roles:
+  coordinator:
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    max_output_tokens: 2048
+    thinking_level: null
+  visual:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 4096
+    thinking_level: high
+  knowledge:
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    max_output_tokens: 2048
+    thinking_level: null
+  generation:
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    max_output_tokens: 2048
+    thinking_level: null
+  aggregator:
+    provider: gemini
+    model: gemini-2.5-flash-lite
+    max_output_tokens: 1024
+    thinking_level: null
+  judge:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 2048
+    thinking_level: high

@@ -1,0 +1,72 @@
+# OWLViz visual inspection profile preserving the LangGraph multi-agent topology.
+schema_version: 1
+domain_profile: visual_inspection
+workflow_version: owlviz-multiagent-v1
+providers:
+  gemini:
+    model: gemini-3.5-flash
+    api_key_env: GEMINI_API_KEY
+    json_schema_mode: compact
+  openai:
+    model: gpt-4o-mini
+    api_key_env: OPENAI_API_KEY
+    base_url_env: OPENAI_BASE_URL
+  gpu:
+    model: local-vlm
+    api_key_env: LOCAL_INFERENCE_API_KEY
+    base_url_env: LOCAL_INFERENCE_URL
+roles:
+  coordinator:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 2048
+    thinking_level: low
+  visual:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 4096
+    thinking_level: high
+  knowledge:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 2048
+    thinking_level: low
+  generation:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 2048
+    thinking_level: low
+  aggregator:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 1024
+    thinking_level: low
+  judge:
+    provider: gemini
+    model: gemini-3.5-flash
+    max_output_tokens: 2048
+    thinking_level: high
+fallback_providers: []
+image_transport:
+  codec: jpeg
+  jpeg_quality: 95
+  max_encoded_bytes: 20000000
+  max_long_side: 4096
+budget:
+  max_llm_calls: 12
+  deadline_seconds: 300
+  request_timeout_seconds: 90
+  max_output_tokens: 2048
+  transient_retries: 1
+  truncation_retries: 1
+  max_output_tokens_ceiling: 8192
+parallel_workers: 3
+preflight_ttl_seconds: 300
+preflight_timeout_seconds: 10
+enable_generation: false
+accuracy:
+  enabled: false
+benchmark_answer:
+  enabled: false
+max_image_bytes: 40000000
+max_image_pixels: 80000000

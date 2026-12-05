@@ -315,8 +315,14 @@ class LLMManager:
         if provider == "gemini":
             from google.genai import types
 
-            if image:
-                encoded_image, media_type = self._transport_image(image)
+            image_parts = []
+            if image is not None:
+                images = image if isinstance(image, (list, tuple)) else [image]
+                for img_item in images:
+                    encoded_image, media_type = self._transport_image(img_item)
+                    image_parts.append(
+                        types.Part.from_bytes(data=encoded_image, mime_type=media_type)
+                    )
             kwargs = {
                 "temperature": temperature,
                 "system_instruction": system_instruction,
@@ -333,19 +339,31 @@ class LLMManager:
                 kwargs["thinking_config"] = types.ThinkingConfig(
                     thinking_level=options["thinking_level"]
                 )
+            if options.get("google_search"):
+                kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
             response = client.models.generate_content(
                 model=model,
-                contents=[
-                    types.Part.from_bytes(data=encoded_image, mime_type=media_type),
-                    prompt,
-                ]
-                if image
-                else [prompt],
+                contents=[*image_parts, prompt] if image_parts else [prompt],
                 config=types.GenerateContentConfig(**kwargs),
             )
             resolved = getattr(response, "model_version", None)
             if isinstance(resolved, str) and resolved:
                 self._transport_local.metadata["response_model_version"] = resolved[:200]
+            if options.get("google_search") and response.candidates:
+                gm = getattr(response.candidates[0], "grounding_metadata", None)
+                chunks = getattr(gm, "grounding_chunks", None) or []
+                g_sources = []
+                for chunk in chunks[:8]:
+                    web = getattr(chunk, "web", None)
+                    if web is not None:
+                        g_sources.append(
+                            {
+                                "title": getattr(web, "title", "") or "",
+                                "uri": getattr(web, "uri", "") or "",
+                            }
+                        )
+                if g_sources:
+                    self._transport_local.metadata["grounding_sources"] = g_sources
             usage = (
                 response.usage_metadata.model_dump(mode="json") if response.usage_metadata else None
             )
@@ -404,6 +422,7 @@ class LLMManager:
         json_output=False,
         agent_role=None,
         response_schema=None,
+        google_search=False,
     ):
         requested, requested_model, requested_key, dedicated = self._binding(
             agent_role, preferred_provider
@@ -471,7 +490,7 @@ class LLMManager:
                         inputs={
                             "prompt": prompt,
                             "system_instruction": system_instruction,
-                            "image_info": image_info(image),
+                            "image_info": image_info(image[0] if isinstance(image, (list, tuple)) and image else image),
                             "max_output_tokens": output_limit,
                         },
                     ) as span:
@@ -490,6 +509,7 @@ class LLMManager:
                                 {
                                     "max_output_tokens": output_limit,
                                     "thinking_level": binding.thinking_level if binding else None,
+                                    "google_search": google_search,
                                 },
                             )
                         except ModelResponseError as exc:

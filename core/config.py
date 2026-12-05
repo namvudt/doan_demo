@@ -310,6 +310,7 @@ class BenchmarkAnswerPolicy(StrictConfig):
 
 class AppConfig(StrictConfig):
     schema_version: Literal[1] = 1
+    domain_profile: Literal["heritage_vi", "visual_inspection"] = "heritage_vi"
     image_transport: ImageTransportPolicy = Field(default_factory=ImageTransportPolicy)
     workflow_version: str = "langgraph-v1"
     providers: dict[Provider, ProviderConfig] = Field(
@@ -380,6 +381,8 @@ class AppConfig(StrictConfig):
         if answer["mode"] == "forced" and answer["output_contract"] == "legacy_short":
             answer.pop("mode")
             answer.pop("output_contract")
+        if data.get("domain_profile") == "heritage_vi":
+            data.pop("domain_profile")
         data["config_hash"] = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
         return data
 

@@ -85,6 +85,12 @@ def build_graph(
     review_only=False,
     accuracy=None,
 ):
+    visual_inspection = None
+    if getattr(config, "domain_profile", "heritage_vi") == "visual_inspection":
+        from workflow.visual_inspection import VisualInspectionRuntime
+
+        visual_inspection = VisualInspectionRuntime(llm)
+
     def knowledge_questions(query, slots):
         if not accuracy:
             return []
@@ -154,6 +160,8 @@ def build_graph(
         return execute
 
     def scope(state):
+        if visual_inspection is not None:
+            return {"out_of_scope": False}
         query = state["query"].lower()
         unsupported = re.search(r"(đọc|dịch|phiên âm).*(hán|nôm|hoành phi|câu đối)", query)
         creative = re.search(r"(sáng tác|bài thơ|làm thơ)", query)
@@ -172,6 +180,9 @@ def build_graph(
         }
 
     def coordinate(state):
+        if visual_inspection is not None:
+            plan, meta = visual_inspection.coordinate(image_from(state), state["query"])
+            return {"plan": plan, "_meta": meta}
         question = state["query"]
         if (
             accuracy
@@ -222,6 +233,11 @@ def build_graph(
         return {"plan": plan, "_meta": meta}
 
     def visual(state):
+        if visual_inspection is not None:
+            text, meta = visual_inspection.visual(
+                image_from(state), state["query"], state["plan"]
+            )
+            return {"expert_results": {"visual": {"text": text, "meta": meta}}, "_meta": meta}
         if accuracy:
             text, meta = accuracy.visual(
                 image_from(state), state["query"], state["plan"].get("regions", [])
@@ -239,6 +255,13 @@ def build_graph(
         return {"expert_results": {"visual": {"text": text, "meta": meta}}, "_meta": meta}
 
     def knowledge(state):
+        if visual_inspection is not None:
+            text, meta = visual_inspection.knowledge(
+                state["query"],
+                state["expert_results"].get("visual", {}).get("text", ""),
+                state["plan"],
+            )
+            return {"expert_results": {"knowledge": {"text": text, "meta": meta}}, "_meta": meta}
         questions = knowledge_questions(state["query"], accuracy.slots) if accuracy else None
         if accuracy and not questions:
             meta = {
@@ -317,6 +340,13 @@ def build_graph(
 
     def aggregate(state):
         experts = state["expert_results"]
+        if visual_inspection is not None:
+            text, meta = visual_inspection.aggregate(
+                state["query"],
+                experts["visual"]["text"],
+                experts.get("knowledge", {}).get("text"),
+            )
+            return {"draft_response": text, "_meta": meta}
         text, meta = AggregatorAgent(llm).aggregate(
             state["query"],
             experts["visual"]["text"],
@@ -332,6 +362,15 @@ def build_graph(
 
     def judge(state):
         experts = state["expert_results"]
+        if visual_inspection is not None:
+            report, meta = visual_inspection.judge(
+                image_from(state),
+                state["query"],
+                state["draft_response"],
+                experts["visual"]["text"],
+                experts.get("knowledge", {}).get("text"),
+            )
+            return {"judge_report": report, "_meta": meta}
         knowledge_meta = experts.get("knowledge", {}).get("meta", {})
         sources = knowledge_meta.get("live_search_sources", [])
         if accuracy:
@@ -496,7 +535,9 @@ def build_graph(
     def route_experts(state):
         if state.get("fatal"):
             return ["finish"]
-        if accuracy and accuracy.policy.perception.resolve_before_retrieval:
+        if visual_inspection is not None or (
+            accuracy and accuracy.policy.perception.resolve_before_retrieval
+        ):
             return ["visual"]
         return [
             "visual",
@@ -526,7 +567,9 @@ def build_graph(
         "scope", lambda s: "finish" if s["out_of_scope"] else "coordinate", ["finish", "coordinate"]
     )
     graph.add_conditional_edges("coordinate", route_experts, ["visual", "knowledge", "finish"])
-    if accuracy and accuracy.policy.perception.resolve_before_retrieval:
+    if visual_inspection is not None or (
+        accuracy and accuracy.policy.perception.resolve_before_retrieval
+    ):
         graph.add_conditional_edges(
             "visual",
             lambda s: (

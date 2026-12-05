@@ -9,6 +9,7 @@ def test_new_default_selectors_preserve_legacy_snapshot_and_hash():
     expected = config.model_dump(mode="json")
     expected["benchmark_answer"].pop("mode")
     expected["benchmark_answer"].pop("output_contract")
+    expected.pop("domain_profile", None)
     expected["config_hash"] = hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
     assert config.snapshot() == expected
     assert AppConfig.model_validate({k: v for k, v in expected.items() if k != "config_hash"}).snapshot() == expected

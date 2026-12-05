@@ -218,3 +218,64 @@ def classify_benchmark_answer(text):
         r"\b(?:could you|can you|please)\b.{0,45}\b(?:provide|confirm|clarify|upload|send)\b",
     )
     return "refusal" if any(re.search(pattern, value) for pattern in refusals) else "answer"
+
+
+def normalize_owlviz_answer(prediction: str, question: str) -> str:
+    """Deterministic format contract normalizer for OWLViz short-answer scoring."""
+    if not isinstance(prediction, str):
+        return ""
+    text = prediction.strip()
+    if not text:
+        return ""
+    text = re.sub(
+        r"^(?:your\s+)?(?:final\s+)?(?:answer|result)\s*[:\-]\s*",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    ).strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) > 1:
+        for line in reversed(lines):
+            m = re.match(
+                r"^(?:\*\*)?(?:your\s+)?(?:final\s+)?(?:answer|result)(?:\*\*)?\s*[:\-]\s*(.+)$",
+                line,
+                flags=re.IGNORECASE,
+            )
+            if m:
+                text = m.group(1).strip()
+                break
+        else:
+            text = lines[-1]
+    text = re.sub(r"^\*+|\*+$", "", text).strip().strip("`").strip()
+
+    ql = (question or "").lower()
+    if "choose one option" in ql or re.search(r"\ba\.\s+.+\bb\.\s+", ql):
+        m = re.match(r"^(?:option\s+)?([a-d])(?:[\.\)\:\s]|$)", text, flags=re.IGNORECASE)
+        if m:
+            return m.group(1).lower()
+    if "yes/no" in ql:
+        m = re.match(r"^(yes|no)\b", text, flags=re.IGNORECASE)
+        if m:
+            return m.group(1).lower()
+    if ql.startswith("true or false") or "true or false:" in ql:
+        m = re.match(r"^(true|false)\b", text, flags=re.IGNORECASE)
+        if m:
+            return m.group(1).upper()
+    if (
+        ("numeric answer" in ql or "exact number" in ql or "provide a number" in ql)
+        and "ordinal" not in ql
+        and "format:" not in ql
+    ):
+        cleaned = text.replace("$", "").replace("%", "").strip().rstrip(".")
+        if re.fullmatch(r"-?[\d,]+(?:\.\d+)?", cleaned):
+            return cleaned
+        nums = re.findall(r"-?[\d,]+(?:\.\d+)?", cleaned)
+        if nums:
+            return nums[-1]
+    if (
+        len(text.split()) <= 5
+        and text.endswith(".")
+        and not re.search(r"\b(?:st|dr|mr|mrs|ms|jr|sr|inc|ltd)\.$", text, re.IGNORECASE)
+    ):
+        text = text[:-1].strip()
+    return text
