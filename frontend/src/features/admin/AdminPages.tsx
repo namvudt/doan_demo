@@ -173,7 +173,7 @@ export function AdminDashboardPage() {
                   <strong>{run.question}</strong>
                   <small>{run.id}</small>
                 </span>
-                <Badge tone={run.status === "failed" ? "red" : "green"}>
+                <Badge tone={run.status === "failed" ? "error" : "success"}>
                   {run.result}
                 </Badge>
               </div>
@@ -558,7 +558,7 @@ export function AdminHeritagesPage() {
                 <td>{item.category}</td>
                 <td>
                   {item.coordinates ? (
-                    <Badge tone={item.coordinates.verified ? "green" : "gold"}>
+                    <Badge tone={item.coordinates.verified ? "success" : "accent"}>
                       {item.coordinates.verified ? "Đã xác minh" : "Minh họa"}
                     </Badge>
                   ) : (
@@ -569,7 +569,7 @@ export function AdminHeritagesPage() {
                   <Badge
                     tone={
                       item.publicationStatus === "published"
-                        ? "green"
+                        ? "success"
                         : "neutral"
                     }
                   >
@@ -641,7 +641,7 @@ export function AdminUsersPage() {
             backend.
           </p>
         </div>
-        <Badge tone="gold">Preview only</Badge>
+        <Badge tone="accent">Preview only</Badge>
       </div>
       {error && (
         <p className="form-alert" role="alert">
@@ -768,7 +768,7 @@ export function AdminSourcesPage() {
           <article className="panel" key={source.id}>
             <div className="source-card-head">
               <Database size={18} />
-              <Badge tone={source.verified ? "green" : "gold"}>
+              <Badge tone={source.verified ? "success" : "accent"}>
                 {source.verified ? "Metadata đã xác minh" : "Chưa xác minh"}
               </Badge>
             </div>
@@ -926,7 +926,7 @@ export function AdminRunsPage() {
         {selected ? (
           <article className="panel run-monitor-detail">
             <div className="detail-badges">
-              <Badge tone={selected.status === "failed" ? "red" : "green"}>
+              <Badge tone={selected.status === "failed" ? "error" : "success"}>
                 {selected.status}
               </Badge>
               <Badge>{selected.result}</Badge>
@@ -993,9 +993,9 @@ export function AdminFeedbackPage() {
                 <Badge
                   tone={
                     item.rating === "helpful"
-                      ? "green"
+                      ? "success"
                       : item.rating === "needs_review"
-                        ? "red"
+                        ? "error"
                         : "neutral"
                   }
                 >

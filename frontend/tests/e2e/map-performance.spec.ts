@@ -371,7 +371,7 @@ test("leaving during map movement disposes pending callbacks", async ({
       .locator(".map-results")
       .getByRole("button", { name: /Đô thị cổ Hội An/ })
       .click();
-    await page.locator('.main-nav a[href="/heritages"]').click();
+    await page.locator('.site-nav a[href="/di-san/di-tich"]').click();
     await expect(page.locator(".leaflet-container")).toHaveCount(0);
     await expect(page.locator(".heritage-grid")).toBeVisible();
   }

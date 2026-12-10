@@ -23,26 +23,21 @@ remain capability-gated and never trigger a fixture fallback.
 | UI Preview | VITE_FRONTEND_MODE=preview | Deterministic browser fixtures for account, heritage, favorites, map, and admin journeys. |
 | API integration | VITE_FRONTEND_MODE=api | Actual FastAPI guest/account access, profile/refresh/logout, conversations/memory, heritage favorites, catalog/map, assets/samples, runs, evidence, retry/review/clarification, bookmarks, feedback, and export. |
 
-Preview always displays:
-
-> UI Preview — Dữ liệu mô phỏng, chưa lưu lên backend
-
-An API failure never triggers a fixture fallback. Preview and API identities,
-tokens, IDs, uploads, records, and caches are isolated. Switching mode clears
-incompatible session state.
-
-In API mode, the frontend reads model_mode from GET /api/v1/capabilities.
-Run-producing actions default to demo-only. Live actions additionally require
-`VITE_ALLOW_LIVE_MODEL_CALLS=true`, a configured live backend, and explicit
-tab-local user consent. A frontend setting cannot change backend model mode.
+The default frontend uses the live API. The repository's Docker Compose stack
+serves the app and API at http://127.0.0.1:5173. The map is at `/map`, visual
+questions at `/hoi-dap`, and saved places and answers at `/bo-suu-tap`.
+The API and worker read the repository `.env`. The question form checks server
+capabilities and the build's live-call setting. Analysis starts when the user
+submits a question. Preview is an explicit fixture mode.
 
 ## Routes
 
 | Route | Purpose |
 | --- | --- |
-| /login, /register | Preview accounts; real API account registration/login or guest access |
+| /dang-nhap, /dang-ky | Account registration and sign-in, with `/login` and `/register` as aliases |
+| /phien-khach | Guest access when a guest access code is required or provided |
 | /forgot-password, /reset-password | Complete Preview states; unavailable honestly in API mode |
-| /profile | Preview profile or API account profile/refresh/logout and guest-session metadata |
+| /profile | Account details, display name and password changes, saved items, conversation history and sign-out. Accounts renew automatically while the tab is active. |
 | /chat | Image/sample question workspace and owned conversation selection/history/memory controls |
 | /chat/runs/:runId | Run status, answer, evidence, stages, model attempts, actions |
 | /heritages, /heritages/:heritageId | Preview catalog or persisted public API catalog/detail/media |
@@ -77,35 +72,34 @@ The committed lockfile matches the dependency manifest. Use `npm ci` for a
 reproducible clean install; use `npm install` only when intentionally updating
 dependencies and the lockfile together.
 
-## API integration against the isolated backend demo
+## API integration with Docker
 
-Docker local is the quickest complete setup (PostgreSQL, API, separate worker).
-Run from the repository root:
+The root Compose stack runs Nginx, FastAPI with an embedded worker, and
+PostgreSQL. For a demo run, set `API_MODEL_MODE=demo` before starting it:
 
 ~~~powershell
-docker compose -f frontend/docker/compose.demo.yaml pull db
-docker compose -f frontend/docker/compose.demo.yaml build api
-docker compose -f frontend/docker/compose.demo.yaml up -d --no-build --pull never
+$env:API_MODEL_MODE = "demo"
+docker compose up -d --build --wait
+docker compose exec -T api python -m scripts.seed_catalog
 ~~~
 
-The API is at http://127.0.0.1:8001/docs. This dedicated demo stack has its own
-volumes, does not load the repository `.env`, and disables billable model calls.
-Use the connection indicator in the app to check API/database/worker readiness.
-To stop it while keeping demo data, run
-`docker compose -f frontend/docker/compose.demo.yaml down`.
+Open [the app](http://127.0.0.1:5173/) or [Swagger](http://127.0.0.1:5173/docs).
+Demo mode uses simulated model responses. Changing mode uses the same database
+and asset volumes. `docker compose down` stops the stack and keeps both volumes.
 
 Run a direct HTTP smoke inside Docker:
 
 ~~~powershell
-docker compose -f frontend/docker/compose.demo.yaml exec -T api python -m scripts.api_smoke --url http://127.0.0.1:8000
+docker compose exec -T api python -m scripts.api_smoke --url http://127.0.0.1:8000
 ~~~
 
 Then run the browser integration suite from `frontend/`:
 
 ~~~powershell
 $env:RUN_API_INTEGRATION = "1"
+$env:E2E_BASE_URL = "http://127.0.0.1:5173"
 npm run test:e2e
-Remove-Item Env:RUN_API_INTEGRATION
+Remove-Item Env:RUN_API_INTEGRATION, Env:E2E_BASE_URL
 ~~~
 
 The catalog requires the database seed in
@@ -114,8 +108,8 @@ browser suite with `RUN_CATALOG_API=1`; it checks catalog/detail/media/map and
 the guest-owned photo bridge without creating an AI run. Use
 `RUN_PRODUCT_API=1` for account/conversation/favorite journeys and
 `RUN_EVIDENCE_API=1` for evidence/crop/clarification UI coverage. Each flag runs
-a separate demo-only suite. Account and guest credentials stay in tab memory;
-reload requires a new login/session, while account data remains on the server.
+a separate demo-only suite. The browser restores the current account or guest
+session on reload in the same tab.
 
 ### Python alternative
 
@@ -136,46 +130,41 @@ Then start the frontend:
 Set-Location frontend
 $env:VITE_FRONTEND_MODE = "api"
 $env:VITE_API_BASE_URL = "/api/v1"
+$env:BACKEND_PROXY_TARGET = "http://127.0.0.1:8001"
 npm run dev
 ~~~
 
-The Vite development proxy sends /api and /health to
-http://127.0.0.1:8001 by default.
+The Vite development proxy sends `/api` and `/health` to the native API at
+http://127.0.0.1:8000 by default. The override above selects the demo launcher.
 
 ### Explicit live AI test
 
-This track makes real provider calls and may incur charges. It is never
-selected by the normal test command. The existing server `.env` is loaded
-only into the isolated live API/worker, while database/assets are separate
-from the demo stack. Never print `docker compose config`, container environment
-or a root `.env` when collecting evidence.
+This track makes real provider calls and may incur charges. Run it by setting
+`RUN_LIVE_UI=1`. The backend and its worker use provider settings from the root
+`.env`.
 
 From the repository root, after the backend image has been built:
 
 ~~~powershell
-docker compose -f frontend/docker/compose.live-test.yaml up -d --no-build --pull never
+$env:API_MODEL_MODE = "live"
+docker compose up -d --build --wait
 ~~~
 
-The live API listens only at http://127.0.0.1:8002. Run exactly one UI workflow:
+Run the browser test against the compiled Docker frontend:
 
 ~~~powershell
 Set-Location frontend
 $env:RUN_LIVE_UI = "1"
+$env:E2E_BASE_URL = "http://127.0.0.1:5173"
 npm run test:e2e
-Remove-Item Env:RUN_LIVE_UI
+Remove-Item Env:RUN_LIVE_UI, Env:E2E_BASE_URL
 ~~~
 
-This test checks real preflight, confirms the live consent checkbox and creates
+This test verifies live readiness, then creates
 one full run using a public sample. It does not trigger child retry/review runs.
 Playwright automatic retries, video and request traces are disabled for this
 track. A preflight/provider failure is reported as a failure, not as a Preview
 fallback or a skipped success.
-
-For interactive use, run Vite with `VITE_FRONTEND_MODE=api`,
-`VITE_ALLOW_LIVE_MODEL_CALLS=true` and server-only
-`BACKEND_PROXY_TARGET=http://127.0.0.1:8002`. Consent is cleared on session
-replacement/logout and mode changes. To stop the isolated live stack, run
-`docker compose -f frontend/docker/compose.live-test.yaml down` from the root.
 
 If capabilities reports session_bootstrap_required=false, the browser can
 create a guest session. Otherwise use only an operator-issued guest access
@@ -187,7 +176,8 @@ Copy values from .env.example into an ignored .env.local when persistent local
 configuration is useful:
 
 ~~~dotenv
-VITE_FRONTEND_MODE=preview
+VITE_FRONTEND_MODE=api
+VITE_ALLOW_LIVE_MODEL_CALLS=true
 VITE_API_BASE_URL=/api/v1
 VITE_API_TIMEOUT_MS=30000
 VITE_MAP_TILE_URL=https://tile.openstreetmap.de/{z}/{x}/{y}.png
@@ -221,7 +211,7 @@ VITE_FRONTEND_MODE=preview
 VITE_ALLOW_LIVE_MODEL_CALLS=false
 ~~~
 
-Run `npm run dev -- --mode map --port 5175 --strictPort` from `frontend`.
+Run `npm run dev -- --mode map --port 5178 --strictPort` from `frontend`.
 Mapbox uses Streets v12 raster tiles at 512px with a zoom offset of -1,
 including its logo and text attribution. Existing camera/marker retention
 and offline fallback also apply. Only public `pk.` tokens are accepted;
@@ -327,9 +317,10 @@ tracks and reporting rules are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Security and transport
 
-- Guest/account access tokens and account refresh tokens stay in tab memory.
-  Bearer authorization is attached only to the configured API origin/prefix;
-  refresh is explicit and rotates the device session credentials.
+- Account access tokens stay in memory. The current account refresh token or
+  guest token is stored in `sessionStorage` for same-tab reloads. Account
+  restoration rotates the session credentials. Bearer authorization is scoped
+  to the configured API origin and path prefix.
 - Protected asset images are fetched as authorized Blobs.
 - SSE uses authenticated fetch streaming with sequence replay; native
   EventSource cannot supply the required Authorization header.

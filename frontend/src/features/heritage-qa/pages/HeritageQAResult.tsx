@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Archive,
-  BookHeart,
   CircleStop,
   Download,
   FileImage,
@@ -30,7 +29,7 @@ import { AnswerCard } from "../components/AnswerCard";
 import { ClarificationForm } from "../components/ClarificationForm";
 import { EvidencePanel } from "../components/EvidencePanel";
 import { FeedbackPanel } from "../components/FeedbackPanel";
-import { LiveModelConsent } from "../components/LiveModelConsent";
+import { SaveAnswerButton } from "../components/SaveAnswerButton";
 import { SourceReferences } from "../components/SourceReferences";
 import {
   PreviewWorkflowProgress,
@@ -81,8 +80,8 @@ function PreviewRunDetail({ runId }: { runId: string }) {
           <span className="eyebrow">KẾT QUẢ UI PREVIEW</span>
           <h1>{run.question}</h1>
           <div className="detail-badges">
-            <Badge tone="green">Đã mô phỏng</Badge>
-            <Badge tone={run.status === "reviewed" ? "green" : "gold"}>
+            <Badge tone="success">Đã mô phỏng</Badge>
+            <Badge tone={run.status === "reviewed" ? "success" : "accent"}>
               {resultLabels[run.status]}
             </Badge>
           </div>
@@ -103,7 +102,7 @@ function PreviewRunDetail({ runId }: { runId: string }) {
           aria-label="Câu trả lời và nguồn hỗ trợ"
         >
           <AnswerCard
-            meta={<Badge tone="gold">Mô phỏng</Badge>}
+            meta={<Badge tone="accent">Mô phỏng</Badge>}
             answer={run.answer}
           />
           <SourceReferences
@@ -144,7 +143,7 @@ function ApiRunDetail({ runId }: { runId: string }) {
     liveModelConsent: app.liveModelConsent,
   });
   const navigate = useNavigate();
-  const { state, refresh } = useRunDetail(runId);
+  const { state, refresh, draft } = useRunDetail(runId);
   const [assetImageUrl, setAssetImageUrl] = useState<string>();
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
@@ -196,15 +195,27 @@ function ApiRunDetail({ runId }: { runId: string }) {
       setBusy("");
     }
   };
+  if (app.restoringIdentity)
+    return <StatusCard kind="loading" title="Đang mở lượt hỏi…" />;
   if (!app.apiSession)
     return (
       <div className="page-shell">
         <EmptyState
-          title="Phiên không còn trong bộ nhớ"
+          title="Đăng nhập để xem câu hỏi đã lưu"
           icon={<Archive size={27} />}
         >
-          Frontend không tự tạo phiên mới vì lịch sử này thuộc token cũ.{" "}
-          <Link to="/login">Gắn lại token phù hợp</Link>.
+          <Link
+            className="button primary"
+            to="/dang-nhap"
+            state={{ from: `/chat/runs/${runId}` }}
+          >
+            Đăng nhập
+          </Link>{" "}
+          bằng tài khoản đã lưu câu hỏi này, hoặc{" "}
+          <Link to="/dang-nhap?khach" state={{ from: `/chat/runs/${runId}` }}>
+            mở phiên khách
+          </Link>{" "}
+          đã tạo câu hỏi.
         </EmptyState>
       </div>
     );
@@ -253,10 +264,10 @@ function ApiRunDetail({ runId }: { runId: string }) {
               <Badge
                 tone={
                   run.execution_status === "succeeded"
-                    ? "green"
+                    ? "success"
                     : run.execution_status === "failed"
-                      ? "red"
-                      : "blue"
+                      ? "error"
+                      : "info"
                 }
               >
                 {executionLabels[run.execution_status]}
@@ -265,8 +276,8 @@ function ApiRunDetail({ runId }: { runId: string }) {
                 <Badge
                   tone={
                     (state.result?.status || run.result_status) === "reviewed"
-                      ? "green"
-                      : "gold"
+                      ? "success"
+                      : "accent"
                   }
                 >
                   {resultLabels[
@@ -281,14 +292,11 @@ function ApiRunDetail({ runId }: { runId: string }) {
           </div>
         </div>
         <div className="run-header-actions">
-          <Button
-            tone="secondary"
-            onClick={() =>
-              act("bookmark", () => app.api.bookmarkRun(runId, !run.bookmarked))
-            }
-          >
-            <BookHeart size={16} /> {run.bookmarked ? "Bỏ lưu run" : "Lưu run"}
-          </Button>
+          <SaveAnswerButton
+            runId={runId}
+            saved={run.bookmarked}
+            onChange={refresh}
+          />
           <Link className="button secondary" to="/chat">
             Câu hỏi mới
           </Link>
@@ -304,7 +312,6 @@ function ApiRunDetail({ runId }: { runId: string }) {
           {actionError}
         </p>
       )}
-      <LiveModelConsent />
       {!gate.allowed && (
         <StatusCard kind="warning" title="Tác vụ AI mới đang bị khóa">
           {gate.message}
@@ -422,6 +429,8 @@ function ApiRunDetail({ runId }: { runId: string }) {
               meta={<span>{state.result.duration.toFixed(2)} giây</span>}
               answer={state.result.final_response}
             />
+          ) : draft ? (
+            <AnswerCard title="Bản nháp trực tiếp" meta={null} answer={draft} draft />
           ) : (
             <StatusCard
               kind={

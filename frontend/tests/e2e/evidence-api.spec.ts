@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { capturePage } from "./screenshot";
 import { expect, test, type Page } from "@playwright/test";
 import type { ResultView, RunView } from "../../src/api/schema";
 
@@ -19,16 +19,13 @@ async function signIn(page: Page): Promise<Guest> {
   expect(capabilities.features?.heritage_catalog).toBe(true);
   expect(response.headers()["x-backend-build"]).toBeTruthy();
   expect(capabilities.session_bootstrap_required).toBe(false);
-  await page.goto("/login");
   const created = page.waitForResponse(
     (item) =>
       new URL(item.url()).pathname === "/api/v1/sessions" &&
       item.request().method() === "POST" &&
       item.status() === 201,
   );
-  await page
-    .getByRole("button", { name: "Tạo phiên khách", exact: true })
-    .click();
+  await page.goto("/chat");
   const session = await created;
   const body = (await session.json()) as { access_token: string };
   await expect(page).toHaveURL(/\/chat$/);
@@ -169,11 +166,7 @@ test("real Docker evidence result, recognition and authenticated region crop ren
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.locator(".toast")).toHaveCount(0);
-    await mkdir("artifacts/screenshots/evidence-api", { recursive: true });
-    await page.screenshot({
-      path: "artifacts/screenshots/evidence-api/real-demo-evidence.png",
-      fullPage: true,
-    });
+    await capturePage(page, "real-demo-evidence.png", "evidence-api");
   } finally {
     await signOut(page, guest);
   }
@@ -275,11 +268,11 @@ test("labelled UI fixture: pending clarification stops streaming and submits an 
     expect(submissions).toBe(0);
     expect(streams).toBe(0);
     expect(runReads).toBe(readsBeforeInput);
-    await mkdir("artifacts/screenshots/evidence-api", { recursive: true });
-    await page.screenshot({
-      path: "artifacts/screenshots/evidence-api/pending-clarification-ui-fixture.png",
-      fullPage: true,
-    });
+    await capturePage(
+      page,
+      "pending-clarification-ui-fixture.png",
+      "evidence-api",
+    );
     await panel
       .getByRole("button", { name: "Gửi thông tin bổ sung", exact: true })
       .click();

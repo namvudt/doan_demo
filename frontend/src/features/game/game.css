@@ -5,10 +5,7 @@
   text-align: center;
 }
 .site-game .site-page-heading h1 {
-  font:
-    700 clamp(1.8rem, 3vw, 2.65rem)/1.22 "Afacad",
-    "Segoe UI",
-    sans-serif;
+  font: 750 clamp(1.8rem, 3vw, 2.65rem)/1.22 var(--sans);
 }
 .game-home {
   display: grid;
@@ -18,10 +15,7 @@
   gap: clamp(22px, 6vw, 78px);
 }
 .game-home h1 {
-  font:
-    400 clamp(2.3rem, 6vw, 4rem)/1.25 "Bevan",
-    Georgia,
-    serif;
+  font: 800 clamp(2.3rem, 6vw, 4rem)/1.25 var(--sans);
   color: var(--site-red);
 }
 .game-home h2 {
@@ -97,6 +91,7 @@
   aspect-ratio: 488 / 894;
 }
 .game-region-map img {
+  filter: grayscale(1) sepia(.45) hue-rotate(308deg);
   width: 100%;
   height: 100%;
 }
@@ -146,7 +141,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: #356b4b;
+  color: var(--site-red);
   font-weight: 650;
 }
 .game-challenge {
@@ -220,9 +215,9 @@
 }
 .game-options button.correct,
 .game-feedback.correct {
-  border-color: #9bc4a6;
-  background: #e8f4eb;
-  color: #255d40;
+  border-color: var(--site-red-hover);
+  background: var(--panel-2);
+  color: var(--site-red-hover);
 }
 .game-options button.wrong,
 .game-feedback {
@@ -370,7 +365,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #356b4b;
+  color: var(--site-red);
   font-weight: 650;
 }
 

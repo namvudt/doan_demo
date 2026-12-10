@@ -274,7 +274,7 @@ export type RunExecutionGate =
       message: string;
     };
 
-/** Demo remains the default. Live requires both build opt-in and tab consent. */
+/** Live mutations require a ready backend and an enabled session. */
 export function evaluateRunModelMode(
   capabilities: CapabilitiesView | null | undefined,
   options: RunModelOptions = {},
@@ -310,8 +310,7 @@ export function evaluateRunModelMode(
     return {
       allowed: false,
       code: "LIVE_MODEL_CONSENT_REQUIRED",
-      message:
-        "Xác nhận sử dụng AI thật trong phiên này trước khi tạo tác vụ có thể tính phí.",
+      message: "Hãy mở lại phiên trước khi gửi câu hỏi.",
     };
   }
   return { allowed: true, capabilities };

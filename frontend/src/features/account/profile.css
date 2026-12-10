@@ -1,0 +1,239 @@
+.profile-page {
+  max-width: 920px;
+  padding-block: clamp(26px, 4vw, 48px) 60px;
+}
+
+.profile-page h1 {
+  margin: 0 0 20px;
+  color: var(--site-red);
+  font-size: clamp(2rem, 4vw, 2.85rem);
+  font-weight: 750;
+}
+
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 24px);
+  margin-bottom: 18px;
+  padding: clamp(20px, 4vw, 36px);
+  border-radius: 16px;
+  background:
+    linear-gradient(95deg, #6d201f, #812725 36%, #872625ee 58%, #872625a8),
+    var(--site-red) url("/am-sac-viet/hoa-van-rong.png") right center / 70% auto
+      no-repeat;
+  color: #fff9f6;
+}
+
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: clamp(56px, 8vw, 78px);
+  aspect-ratio: 1;
+  border: 1px solid #ffddd4;
+  border-radius: 50%;
+  background: #fff2e9;
+  color: var(--site-red);
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-weight: 700;
+}
+
+.profile-identity-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-identity h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 3vw, 2.05rem);
+  font-weight: 700;
+}
+
+.profile-identity p {
+  margin: 5px 0 0;
+  color: #ffe7df;
+  font-size: 1.05rem;
+}
+
+.profile-identity .profile-joined {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 0.91rem;
+}
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 0.55fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.profile-settings {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.profile-card {
+  min-width: 0;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.profile-card h2 {
+  margin: 0 0 18px;
+  font-size: clamp(1.25rem, 2.4vw, 1.55rem);
+  font-weight: 700;
+}
+
+:is(.profile-edit, .profile-password-form) .field-label {
+  font-size: 0.98rem;
+}
+
+:is(.profile-edit, .profile-password-form) input {
+  min-height: 48px;
+  font-size: 1.08rem;
+}
+
+:is(.profile-edit, .profile-password-form) .button {
+  align-self: flex-start;
+}
+
+.profile-actions {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+}
+
+.profile-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--site-red);
+  font-size: 1.06rem;
+  font-weight: 650;
+  text-align: left;
+}
+
+.profile-action:hover:not(:disabled) {
+  background: var(--site-surface);
+}
+
+.profile-action-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.profile-action > svg {
+  margin-inline-start: auto;
+}
+
+.profile-action-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.profile-action-copy small {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.profile-password {
+  padding-block: 0;
+}
+
+.profile-password summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 14px;
+  color: var(--site-red);
+  font-size: 1.2rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.profile-password summary::-webkit-details-marker {
+  display: none;
+}
+
+.profile-password summary > svg {
+  margin-left: auto;
+}
+
+.profile-password[open] summary > svg {
+  transform: rotate(180deg);
+}
+
+.profile-password-form {
+  padding: 18px 0 24px;
+  border-top: 1px solid var(--line);
+}
+
+.profile-password-form .input-with-action > button {
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+}
+
+.profile-password-form .input-with-action > button:hover {
+  background: var(--site-surface);
+  color: var(--site-red);
+}
+
+.profile-password-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.profile-guest h2 {
+  margin-bottom: 8px;
+}
+
+.profile-guest p {
+  color: var(--muted);
+}
+
+.profile-preview {
+  margin-top: 18px;
+  padding-block: 14px;
+}
+
+.profile-preview summary {
+  color: var(--site-red);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.profile-preview :is(.button-row, .form-alert) {
+  margin-top: 14px;
+}
+
+@media (max-width: 640px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  :is(.profile-edit, .profile-password-form) .button {
+    align-self: stretch;
+  }
+}

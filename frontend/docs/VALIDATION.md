@@ -171,9 +171,9 @@ today's delivered contracts and remaining proposals.
 Demo workflow completion proves integration, not historical accuracy or live
 model quality. Production hosting was not tested. One authorized live workflow
 was subsequently tested as detailed below.
-Docker can be stopped with `docker compose -f frontend/docker/compose.demo.yaml
-down`; this preserves the dedicated data volumes. The existing user development
-server on port 5173 was preserved.
+Stopping the dedicated demo project preserved its data volumes. The development
+server on port 5173 remained running. See [Deployment](DEPLOYMENT.md) for the
+current Compose project.
 
 ## Historical explicitly authorized live inference — 15 November
 

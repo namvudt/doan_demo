@@ -10,6 +10,8 @@ const navigation = [
   ["/di-san/di-tich", "Di sản"],
   ["/hoi-dap", "Hỏi đáp"],
   ["/tro-choi", "Trò chơi"],
+  ["/map", "Bản đồ"],
+  ["/bo-suu-tap", "Mục đã lưu"],
 ] as const;
 
 export function SiteWordmark() {
@@ -18,19 +20,13 @@ export function SiteWordmark() {
       className="site-wordmark"
       src="/am-sac-viet/logo.png"
       alt="Âm Sắc Việt"
-      width="106"
-      height="94"
+      width="78"
+      height="78"
     />
   );
 }
 
-export function SiteHeader({
-  onOpenSettings,
-  legacy = false,
-}: {
-  onOpenSettings: () => void;
-  legacy?: boolean;
-}) {
+export function SiteHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
   const app = useApp();
   const preview = usePreview();
   const navigate = useNavigate();
@@ -39,8 +35,7 @@ export function SiteHeader({
   const toggle = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
   const open = openAt === location.key;
-  const identity =
-    app.mode === "preview" ? preview.currentUser : app.apiSession;
+  const identity = app.mode === "preview" ? preview.currentUser : app.account;
   const admin = app.mode === "preview" && preview.currentRole === "admin";
   const close = () => {
     setOpenAt("");
@@ -84,11 +79,7 @@ export function SiteHeader({
         </Link>
         <nav className="main-nav site-nav" aria-label="Điều hướng trang web">
           {navigation.map(([to, label]) => (
-            <NavLink
-              to={legacy && label === "Di sản" ? "/heritages" : to}
-              key={to}
-              end={to === "/"}
-            >
+            <NavLink to={to} key={to} end={to === "/"}>
               {label}
             </NavLink>
           ))}
@@ -107,13 +98,14 @@ export function SiteHeader({
               maxLength={200}
             />
             <button type="submit" aria-label="Tìm kiếm">
-              <Search size={20} />
+              <Search size={17} aria-hidden />
             </button>
           </form>
           <div className="site-account-menu">
             <button
               ref={toggle}
               className="site-account"
+              data-signed-in={identity ? "true" : undefined}
               type="button"
               aria-label={open ? "Đóng điều hướng" : "Mở điều hướng"}
               aria-controls={open ? "site-menu" : undefined}
@@ -124,7 +116,7 @@ export function SiteHeader({
                 <X size={24} />
               ) : (
                 <>
-                  <UserRound className="site-account-icon" size={32} />
+                  <UserRound className="site-account-icon" size={24} />
                   <Menu className="site-menu-icon" size={24} />
                 </>
               )}
@@ -132,24 +124,6 @@ export function SiteHeader({
           </div>
         </div>
       </div>
-      {legacy && (
-        <div className="site-tools">
-          <nav className="main-nav site-tool-links" aria-label="Công cụ di sản">
-            <NavLink to="/map">Bản đồ</NavLink>
-            <NavLink to="/favorites">Mục đã lưu</NavLink>
-            {admin && (
-              <NavLink to="/admin/heritages">Quản trị nội dung</NavLink>
-            )}
-          </nav>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Mở trạng thái kết nối"
-          >
-            {app.mode === "preview" ? "Preview" : "Kết nối API"}
-          </button>
-        </div>
-      )}
       {open && (
         <div className="site-drawer-layer">
           <button
@@ -175,9 +149,6 @@ export function SiteHeader({
                   {label}
                 </NavLink>
               ))}
-              <NavLink to="/map" onClick={() => setOpenAt("")}>
-                Bản đồ
-              </NavLink>
               {admin && (
                 <NavLink to="/admin/heritages" onClick={() => setOpenAt("")}>
                   Quản trị nội dung
@@ -190,9 +161,7 @@ export function SiteHeader({
                   onOpenSettings();
                 }}
               >
-                {app.mode === "preview"
-                  ? "Nguồn dữ liệu · Preview"
-                  : "Nguồn dữ liệu · API"}
+                Cài đặt kết nối
               </button>
             </div>
             <div className="site-drawer-account">
@@ -202,6 +171,27 @@ export function SiteHeader({
               >
                 {identity ? "Hồ sơ của bạn" : "Đăng nhập"}
               </Link>
+              {identity && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenAt("");
+                    navigate("/", { replace: true });
+                    if (app.mode === "preview") preview.logout();
+                    else
+                      void app
+                        .logoutApiSession()
+                        .catch(() =>
+                          app.notify(
+                            "Không xác nhận được đăng xuất trên máy chủ.",
+                            "error",
+                          ),
+                        );
+                  }}
+                >
+                  Đăng xuất
+                </button>
+              )}
               {!identity && (
                 <Link to="/dang-ky" onClick={() => setOpenAt("")}>
                   Đăng ký

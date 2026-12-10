@@ -16,7 +16,7 @@ import {
   type AccountAuth,
   type HeritageFavorite,
 } from "../api/product";
-import type { BackendApi } from "../api/contracts";
+import { ApiError, type BackendApi } from "../api/contracts";
 import type {
   CapabilitiesView,
   RunView,
@@ -36,8 +36,8 @@ type AppContextValue = {
   account: Account | null;
   loginAccount(email: string, password: string): Promise<void>;
   registerAccount(name: string, email: string, password: string): Promise<void>;
-  refreshAccountSession(): Promise<void>;
   updateAccountName(name: string): Promise<void>;
+  changeAccountPassword(currentPassword: string, newPassword: string): Promise<void>;
   heritageFavorites: HeritageFavorite[];
   heritageFavoritesLoading: boolean;
   heritageFavoritesError: string;
@@ -45,7 +45,7 @@ type AppContextValue = {
   setHeritageFavorite(id: string, saved: boolean): Promise<void>;
   allowLiveModelCalls: boolean;
   liveModelConsent: boolean;
-  setLiveModelConsent(consented: boolean): void;
+  restoringIdentity: boolean;
   apiSession: SessionView | null;
   capabilities: CapabilitiesView | null;
   capabilitiesError: string;
@@ -65,6 +65,39 @@ type AppContextValue = {
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+const SESSION_KEY = `heritage.session.v1:${API_BASE_URL}`;
+const REFRESH_BEFORE_MS = 60_000;
+const REFRESH_RETRY_MS = 30_000;
+type StoredIdentity = { kind: "account" | "guest"; token: string };
+
+function readIdentity(): StoredIdentity | null {
+  try {
+    const saved = JSON.parse(
+      window.sessionStorage.getItem(SESSION_KEY) || "null",
+    );
+    if (
+      (saved?.kind === "account" || saved?.kind === "guest") &&
+      typeof saved.token === "string" &&
+      saved.token
+    )
+      return saved;
+  } catch {
+    // The app can still authenticate in memory if storage is disabled.
+  }
+  return null;
+}
+
+function saveIdentity(identity?: StoredIdentity) {
+  try {
+    if (identity)
+      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(identity));
+    else window.sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Storage failures must not interrupt the active session.
+  }
+}
+
 export function useApp() {
   const value = useContext(AppContext);
   if (!value) throw new Error("AppProvider is missing");
@@ -78,15 +111,23 @@ function messageOf(reason: unknown, fallback: string) {
 export function AppProvider({ children }: { children: ReactNode }) {
   const preview = usePreview();
   const defaultMode: FrontendMode =
-    import.meta.env.VITE_FRONTEND_MODE === "api" ? "api" : "preview";
+    import.meta.env.VITE_FRONTEND_MODE === "preview" ? "preview" : "api";
   const [mode, setMode] = useState<FrontendMode>(defaultMode);
+  const [savedIdentity] = useState(() =>
+    defaultMode === "api" ? readIdentity() : null,
+  );
+  const [restoringIdentity, setRestoringIdentity] = useState(
+    Boolean(savedIdentity),
+  );
+  const restoreStarted = useRef(false);
+  const pendingGuest = useRef<Promise<void> | null>(null);
   const allowLiveModelCalls =
-    import.meta.env.VITE_ALLOW_LIVE_MODEL_CALLS === "true";
+    import.meta.env.VITE_ALLOW_LIVE_MODEL_CALLS !== "false";
   const [liveModelConsent, setLiveConsentState] = useState(false);
   const api = useMemo(
     () =>
       new HttpApi({
-        baseUrl: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+        baseUrl: API_BASE_URL,
         timeoutMs: Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30_000,
         allowLiveModelCalls,
       }),
@@ -101,9 +142,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [allowLiveModelCalls, api],
   );
   const [apiSession, setApiSession] = useState<SessionView | null>(null);
-  const product = useMemo(
-    () => new ProductApi(import.meta.env.VITE_API_BASE_URL || "/api/v1"),
-    [],
+  const product = useMemo(() => new ProductApi(API_BASE_URL), []);
+  const setSessionToken = useCallback(
+    (token?: string) => {
+      api.setAccessToken(token);
+      product.setAccessToken(token);
+      setLiveModelConsent(Boolean(token));
+    },
+    [api, product, setLiveModelConsent],
   );
   const [account, setAccount] = useState<Account | null>(null);
   const [heritageFavorites, setHeritageFavorites] = useState<
@@ -113,6 +159,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     useState(false);
   const [heritageFavoritesError, setHeritageFavoritesError] = useState("");
   const refreshToken = useRef<string | undefined>(undefined);
+  const pendingAccountRefresh = useRef<Promise<void> | null>(null);
+  const signingOut = useRef(false);
+  const changingPassword = useRef(false);
   const identityEpoch = useRef(0);
   const [capabilities, setCapabilities] = useState<CapabilitiesView | null>(
     null,
@@ -239,10 +288,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const attachGuestToken = useCallback(
     async (token: string) => {
       identityEpoch.current += 1;
-      setLiveModelConsent(false);
-      api.setAccessToken(token);
-      product.setAccessToken(token);
+      setSessionToken(token);
       refreshToken.current = undefined;
+      saveIdentity();
       setAccount(null);
       setHeritageFavorites([]);
       try {
@@ -252,73 +300,194 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const current = await product.me().catch(() => null);
           setAccount(current);
         }
-        notify("Đã gắn phiên khách vào bộ nhớ tab.");
+        saveIdentity({ kind: "guest", token });
+        notify("Đã mở phiên khách.");
       } catch (reason) {
-        api.setAccessToken(undefined);
-        product.setAccessToken(undefined);
+        setSessionToken();
         setApiSession(null);
         throw reason;
       }
     },
-    [api, product, capabilities, notify, setLiveModelConsent],
+    [api, product, capabilities, notify, setSessionToken],
   );
 
   const createGuestSession = useCallback(
-    async (label: string) => {
-      setLiveModelConsent(false);
-      const currentCapabilities = capabilities || (await api.capabilities());
-      setCapabilities(currentCapabilities);
-      if (currentCapabilities.session_bootstrap_required) {
-        throw new Error(
-          "Backend yêu cầu bootstrap; trình duyệt chỉ được dùng guest access token do operator cấp.",
-        );
-      }
-      const created = await api.createSession({ label });
-      identityEpoch.current += 1;
-      api.setAccessToken(created.access_token);
-      product.setAccessToken(created.access_token);
-      refreshToken.current = undefined;
-      setAccount(null);
-      try {
-        setApiSession(await api.currentSession());
-        notify("Đã tạo phiên khách mới. Token chỉ được giữ trong bộ nhớ tab.");
-      } catch (reason) {
-        api.setAccessToken(undefined);
-        product.setAccessToken(undefined);
-        throw reason;
-      }
-    },
-    [api, product, capabilities, notify, setLiveModelConsent],
-  );
-
-  const applyAccountSession = useCallback(
-    async (issued: AccountAuth) => {
-      identityEpoch.current += 1;
-      setHeritageFavorites([]);
-      setSavedRuns([]);
-      setLiveModelConsent(false);
-      api.setAccessToken(issued.access_token);
-      product.setAccessToken(issued.access_token);
-      try {
-        const session = await api.currentSession();
-        refreshToken.current = issued.refresh_token;
-        setAccount(issued.account);
-        setApiSession(session);
-      } catch (reason) {
+    (label: string) => {
+      if (pendingGuest.current) return pendingGuest.current;
+      const epoch = identityEpoch.current;
+      const request = (async () => {
+        const currentCapabilities = capabilities || (await api.capabilities());
+        setCapabilities(currentCapabilities);
+        if (currentCapabilities.session_bootstrap_required)
+          throw new Error("Hãy đăng nhập hoặc dùng mã phiên khách đã cấp.");
+        const created = await api.createSession({ label });
+        if (epoch !== identityEpoch.current) return;
+        identityEpoch.current += 1;
+        setSessionToken(created.access_token);
         refreshToken.current = undefined;
         setAccount(null);
-        setApiSession(null);
-        api.setAccessToken(undefined);
-        product.setAccessToken(undefined);
-        throw reason;
-      }
+        setHeritageFavorites([]);
+        setSavedRuns([]);
+        setApiSession({
+          session_id: created.session_id,
+          expires_at: created.expires_at,
+          label,
+        });
+        saveIdentity({ kind: "guest", token: created.access_token });
+      })().finally(() => {
+        if (pendingGuest.current === request) pendingGuest.current = null;
+      });
+      pendingGuest.current = request;
+      return request;
     },
-    [api, product, setLiveModelConsent],
+    [api, capabilities, setSessionToken],
   );
+
+  const clearApiIdentity = useCallback(() => {
+    identityEpoch.current += 1;
+    setSessionToken();
+    refreshToken.current = undefined;
+    pendingAccountRefresh.current = null;
+    saveIdentity();
+    setAccount(null);
+    setHeritageFavorites([]);
+    setHeritageFavoritesLoading(false);
+    setHeritageFavoritesError("");
+    setApiSession(null);
+    setSavedRuns([]);
+    setSavedRunsLoading(false);
+    setSavedRunsError("");
+  }, [setSessionToken]);
+
+  const applyAccountSession = useCallback(
+    (issued: AccountAuth, renewal = false) => {
+      if (!renewal) {
+        identityEpoch.current += 1;
+        setHeritageFavorites([]);
+        setSavedRuns([]);
+      }
+      setSessionToken(issued.access_token);
+      refreshToken.current = issued.refresh_token;
+      saveIdentity({ kind: "account", token: issued.refresh_token });
+      setAccount((current) =>
+        renewal && current && current.version > issued.account.version
+          ? current
+          : issued.account,
+      );
+      setApiSession({
+        session_id: issued.session_id,
+        label: issued.account.display_name,
+        expires_at: issued.expires_at,
+      });
+    },
+    [setSessionToken],
+  );
+  useEffect(() => {
+    if (mode !== "api" || !savedIdentity || restoreStarted.current) return;
+    restoreStarted.current = true;
+    const epoch = identityEpoch.current;
+    void (async () => {
+      try {
+        if (savedIdentity.kind === "account") {
+          const issued = await product.refresh(savedIdentity.token);
+          if (epoch === identityEpoch.current) applyAccountSession(issued);
+        } else {
+          setSessionToken(savedIdentity.token);
+          const session = await api.currentSession();
+          if (epoch === identityEpoch.current) setApiSession(session);
+        }
+      } catch (reason) {
+        if (epoch === identityEpoch.current) {
+          setSessionToken();
+          if (
+            reason instanceof ApiError &&
+            [400, 401, 403, 422].includes(reason.status)
+          )
+            saveIdentity();
+        }
+      } finally {
+        setRestoringIdentity(false);
+      }
+    })();
+  }, [api, applyAccountSession, mode, product, savedIdentity, setSessionToken]);
+  const accountSessionExpiry = apiSession?.expires_at;
+  useEffect(() => {
+    if (mode !== "api" || !accountId || !accountSessionExpiry) return;
+
+    const epoch = identityEpoch.current;
+    let nextAttemptAt = Date.parse(accountSessionExpiry) - REFRESH_BEFORE_MS;
+    let timer: number | undefined;
+    let active = true;
+
+    function canRenew() {
+      return active && epoch === identityEpoch.current && !signingOut.current;
+    }
+
+    function schedule() {
+      window.clearTimeout(timer);
+      if (canRenew() && document.visibilityState === "visible") {
+        timer = window.setTimeout(renew, Math.max(0, nextAttemptAt - Date.now()));
+      }
+    }
+
+    function renew() {
+      const token = refreshToken.current;
+      if (
+        !token ||
+        !canRenew() ||
+        document.visibilityState !== "visible" ||
+        pendingAccountRefresh.current
+      )
+        return;
+      if (changingPassword.current) {
+        nextAttemptAt = Date.now() + REFRESH_RETRY_MS;
+        schedule();
+        return;
+      }
+
+      const request = product
+        .refresh(token)
+        .then((issued) => {
+          if (epoch === identityEpoch.current) applyAccountSession(issued, true);
+        })
+        .catch((reason: unknown) => {
+          if (!canRenew()) return;
+          if (reason instanceof ApiError && [401, 403].includes(reason.status)) {
+            clearApiIdentity();
+            notify("Vui lòng đăng nhập lại để tiếp tục.", "error");
+            return;
+          }
+          nextAttemptAt = Date.now() + REFRESH_RETRY_MS;
+          schedule();
+        })
+        .finally(() => {
+          if (pendingAccountRefresh.current === request)
+            pendingAccountRefresh.current = null;
+        });
+      pendingAccountRefresh.current = request;
+    }
+
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [
+    accountId,
+    accountSessionExpiry,
+    applyAccountSession,
+    clearApiIdentity,
+    mode,
+    notify,
+    product,
+  ]);
+
   const loginAccount = useCallback(
     async (email: string, password: string) => {
-      await applyAccountSession(await product.login(email, password));
-      notify("Đã đăng nhập. Thông tin phiên chỉ được giữ trong bộ nhớ tab.");
+      applyAccountSession(await product.login(email, password));
+      notify("Đã đăng nhập.");
     },
     [applyAccountSession, notify, product],
   );
@@ -329,60 +498,64 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [loginAccount, product],
   );
-  const refreshAccountSession = useCallback(async () => {
-    if (!refreshToken.current)
-      throw new Error("Hãy đăng nhập lại để cấp phiên mới.");
-    await applyAccountSession(await product.refresh(refreshToken.current));
-    notify("Đã gia hạn phiên đăng nhập trong tab.");
-  }, [applyAccountSession, notify, product]);
   const updateAccountName = useCallback(
     async (name: string) => {
       if (!account) throw new Error("Hãy đăng nhập tài khoản.");
-      setAccount(await product.profile(name, account.version));
-      setApiSession(await api.currentSession());
+      const epoch = identityEpoch.current;
+      if (pendingAccountRefresh.current) await pendingAccountRefresh.current;
+      if (epoch !== identityEpoch.current) throw new Error("Hãy đăng nhập lại.");
+      const updated = await product.profile(name, account.version);
+      if (epoch !== identityEpoch.current) return;
+      setAccount(updated);
+      setApiSession((current) =>
+        current ? { ...current, label: updated.display_name } : current,
+      );
     },
-    [account, api, product],
+    [account, product],
+  );
+  const changeAccountPassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      if (!account || signingOut.current)
+        throw new ApiError("Hãy đăng nhập lại.", 401, "AUTH_REQUIRED");
+      if (changingPassword.current)
+        throw new ApiError("Đang đổi mật khẩu.", 409, "PASSWORD_CHANGE_PENDING");
+
+      const epoch = identityEpoch.current;
+      changingPassword.current = true;
+      try {
+        if (pendingAccountRefresh.current) await pendingAccountRefresh.current;
+        if (epoch !== identityEpoch.current)
+          throw new ApiError("Hãy đăng nhập lại.", 401, "AUTH_REQUIRED");
+        await product.changePassword(currentPassword, newPassword);
+        if (epoch === identityEpoch.current) {
+          clearApiIdentity();
+          notify("Đã đổi mật khẩu. Hãy đăng nhập lại.");
+        }
+      } finally {
+        changingPassword.current = false;
+      }
+    },
+    [account, clearApiIdentity, notify, product],
   );
 
   const logoutApiSession = useCallback(async () => {
-    let error: unknown;
+    if (signingOut.current) return;
+    signingOut.current = true;
     try {
+      if (pendingAccountRefresh.current) await pendingAccountRefresh.current;
       if (apiSession) await api.revokeCurrentSession();
-    } catch (reason) {
-      error = reason;
     } finally {
-      identityEpoch.current += 1;
-      setLiveModelConsent(false);
-      api.setAccessToken(undefined);
-      product.setAccessToken(undefined);
-      refreshToken.current = undefined;
-      setAccount(null);
-      setHeritageFavorites([]);
-      setHeritageFavoritesLoading(false);
-      setSavedRunsLoading(false);
-      setApiSession(null);
-      setSavedRuns([]);
+      clearApiIdentity();
+      signingOut.current = false;
     }
-    if (error) throw error;
-    notify(
-      account
-        ? "Đã đăng xuất thiết bị này. Dữ liệu tài khoản được giữ trên server."
-        : "Đã thu hồi phiên khách và xóa token khỏi bộ nhớ tab.",
-    );
-  }, [api, product, apiSession, account, notify, setLiveModelConsent]);
+    notify(account ? "Đã đăng xuất." : "Đã kết thúc phiên khách.");
+  }, [api, apiSession, account, clearApiIdentity, notify]);
 
   const switchMode = useCallback(
     (next: FrontendMode) => {
       if (next === mode) return;
-      identityEpoch.current += 1;
-      setLiveModelConsent(false);
-      api.setAccessToken(undefined);
-      product.setAccessToken(undefined);
-      refreshToken.current = undefined;
-      setAccount(null);
-      setHeritageFavorites([]);
-      setApiSession(null);
-      setSavedRuns([]);
+      clearApiIdentity();
+      setRestoringIdentity(false);
       setCapabilities(null);
       setCapabilitiesError("");
       setApiSamples([]);
@@ -392,7 +565,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       setMode(next);
     },
-    [api, product, mode, preview, setLiveModelConsent],
+    [clearApiIdentity, mode, preview],
   );
 
   const value: AppContextValue = {
@@ -403,8 +576,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     account,
     loginAccount,
     registerAccount,
-    refreshAccountSession,
     updateAccountName,
+    changeAccountPassword,
     heritageFavorites,
     heritageFavoritesLoading,
     heritageFavoritesError,
@@ -412,7 +585,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHeritageFavorite,
     allowLiveModelCalls,
     liveModelConsent,
-    setLiveModelConsent,
+    restoringIdentity,
     apiSession,
     capabilities,
     capabilitiesError,

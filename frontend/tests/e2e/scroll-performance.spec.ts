@@ -29,10 +29,10 @@ async function isolatedTraffic(page: Page): Promise<Traffic> {
 }
 
 async function checkHeader(page: Page) {
-  const header = page.locator(".app-topbar, .site-header");
+  const header = page.locator(".site-header");
   await expect(header).toBeVisible();
   await expect(
-    header.locator(".topbar-path strong, .site-wordmark"),
+    header.locator(".site-wordmark"),
   ).toBeVisible();
   expect(
     await header.evaluate(

@@ -1,8 +1,7 @@
-import { Plus } from "lucide-react";
+import { History, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useApp } from "../../../app/AppContext";
-import { Breadcrumb } from "../../../components/Breadcrumb";
 import { EmptyState } from "../../../components/EmptyState";
 import { readPreviewRuns } from "../../../preview/heritageQARuns";
 import {
@@ -36,26 +35,21 @@ export function HeritageQAPage() {
   }>();
   return (
     <div className="page-shell site-qa">
-      <Breadcrumb to="/" label="Trang chủ" current="Hỏi đáp" />
       <header className="site-page-heading site-qa-heading">
-        <div>
-          <h1>Hỏi đáp di sản</h1>
-          <p>
-            {runId
-              ? "Câu trả lời cho câu hỏi của bạn về di tích trong ảnh."
-              : "Tải ảnh di tích và đặt câu hỏi bạn muốn tìm hiểu."}
-          </p>
-        </div>
-        {runId && (
-          <div className="button-row">
-            {state?.previous && (
-              <Link
-                className="button secondary"
-                to={heritageAnswerUrl(state.previous, conversationId)}
-              >
-                Câu trước
-              </Link>
-            )}
+        <h1>Hỏi đáp di sản</h1>
+        <div className="button-row">
+          <Link className="button secondary" to="/hoi-dap/lich-su">
+            <History size={18} aria-hidden /> Lịch sử
+          </Link>
+          {runId && state?.previous && (
+            <Link
+              className="button secondary"
+              to={heritageAnswerUrl(state.previous, conversationId)}
+            >
+              Câu trước
+            </Link>
+          )}
+          {runId && (
             <Link
               className="button secondary"
               to="/hoi-dap"
@@ -66,8 +60,8 @@ export function HeritageQAPage() {
             >
               <Plus size={19} /> Câu hỏi mới
             </Link>
-          </div>
-        )}
+          )}
+        </div>
       </header>
       {!runId ? (
         <HeritageQAForm

@@ -14,7 +14,10 @@ export function readPreviewRuns(): PreviewRun[] {
   }
 }
 export function savePreviewRun(run: PreviewRun) {
-  const runs = [run, ...readPreviewRuns()].slice(0, 20);
+  const runs = [run, ...readPreviewRuns().filter(({ id }) => id !== run.id)].slice(
+    0,
+    20,
+  );
   try {
     sessionStorage.setItem(PREVIEW_RUNS_KEY, JSON.stringify(runs));
     fallbackRuns = undefined;

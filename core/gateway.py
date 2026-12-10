@@ -3,16 +3,19 @@
 import base64
 import json
 import logging
+import math
 import os
 import re
 import threading
 import time
+from contextlib import closing
 from io import BytesIO
 
 from dotenv import load_dotenv
 
 from core.config import AppConfig, load_config
 from core.model_errors import (
+    IncompleteModelResponse,
     ModelResponseError,
     TruncatedModelResponse,
     enum_name,
@@ -33,6 +36,9 @@ class StreamInterrupted(RuntimeError):
 
 
 class LLMManager:
+    _MAX_RETRY_WAIT_SECONDS = 60.0
+    _RETRY_POLL_SECONDS = 0.1
+
     def preflight(self, roles=None, *, force=False):
         from core.preflight import MANDATORY_ROLES, check_roles
 
@@ -154,6 +160,84 @@ class LLMManager:
         code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
         return code in (429, 500, 502, 503, 504) or isinstance(exc, (TimeoutError, ConnectionError))
 
+    @staticmethod
+    def _numeric_retry_seconds(value, *, duration=False):
+        # Read only an allowlisted scalar, never an exception message/body string.
+        if isinstance(value, str):
+            value = value.strip()
+            pattern = r"[0-9]+(?:\.[0-9]{1,9})?s" if duration else r"[0-9]+(?:\.[0-9]+)?"
+            if len(value) > 64 or not re.fullmatch(pattern, value):
+                return None
+            value = float(value[:-1] if duration else value)
+        elif type(value) not in (int, float) or duration:
+            return None
+        try:
+            value = float(value)
+        except (OverflowError, ValueError):
+            return None
+        if math.isfinite(value) and value >= 0:
+            return value
+        return None
+
+    @classmethod
+    def _retry_delay(cls, exc, provider, retry):
+        hints = []
+        response = getattr(exc, "response", None)
+        for headers in (getattr(response, "headers", None), getattr(exc, "headers", None)):
+            if headers is not None and callable(getattr(headers, "get", None)):
+                value = headers.get("retry-after")
+                if value is None:
+                    value = headers.get("Retry-After")
+                delay = cls._numeric_retry_seconds(value)
+                if delay is not None:
+                    hints.append((delay, "retry_after"))
+        if provider == "gemini":
+            # google-genai exposes the already parsed payload on APIError.details.
+            # Some adapters use response_json. Inspect only the documented slots.
+            for payload in (getattr(exc, "details", None), getattr(exc, "response_json", None)):
+                details = payload
+                if isinstance(payload, dict):
+                    error = payload.get("error", payload)
+                    details = error.get("details") if isinstance(error, dict) else None
+                if not isinstance(details, list):
+                    continue
+                for detail in details[:32]:
+                    if (
+                        isinstance(detail, dict)
+                        and detail.get("@type") == "type.googleapis.com/google.rpc.RetryInfo"
+                    ):
+                        delay = cls._numeric_retry_seconds(detail.get("retryDelay"), duration=True)
+                        if delay is not None:
+                            hints.append((delay, "gemini_retry_info"))
+        if hints:
+            return max(hints, key=lambda hint: hint[0])
+        status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+        return (min((2.0 if status == 429 else 0.25) * 2**retry, 30.0), "backoff")
+
+    def _wait_for_retry(self, delay):
+        if self.cancel_check:
+            self.cancel_check()
+        with self._lock:
+            if self.remaining_seconds() <= 0:
+                raise BudgetExceeded("Đã hết thời gian của lượt xử lý.")
+            if self._attempt_count >= self.config.budget.max_llm_calls:
+                raise BudgetExceeded("Đã hết ngân sách gọi model.")
+        # Never shorten a provider's minimum delay to squeeze in another request.
+        # An excessive wait skips this provider; fallback retains its own budget.
+        if delay > self._MAX_RETRY_WAIT_SECONDS or delay >= self.remaining_seconds():
+            return False
+        ready_at = time.monotonic() + delay
+        while True:
+            if self.cancel_check:
+                self.cancel_check()
+            remaining = self.remaining_seconds()
+            if remaining <= 0:
+                raise BudgetExceeded("Đã hết thời gian của lượt xử lý.")
+            wait = ready_at - time.monotonic()
+            if wait <= 0:
+                return True
+            time.sleep(min(wait, remaining, self._RETRY_POLL_SECONDS))
+
     def _record(self, record, *, error=None):
         with self._lock:
             self.calls.append(record)
@@ -182,6 +266,70 @@ class LLMManager:
                     # Refuse a paid request if its start cannot be recorded durably.
                     raise
 
+    @staticmethod
+    def _gemini_text_chunks(response, metadata):
+        for chunk in response:
+            if getattr(chunk, "usage_metadata", None):
+                metadata["usage"] = chunk.usage_metadata.model_dump(mode="json")
+            candidates = getattr(chunk, "candidates", None)
+            if candidates and candidates[0].finish_reason:
+                metadata["finish_reason"] = enum_name(candidates[0].finish_reason)
+            block = getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None)
+            if block:
+                metadata["block_reason"] = enum_name(block)
+            try:
+                text = chunk.text  # The SDK omits parts marked as thoughts.
+            except ValueError:
+                text = None
+            if text:
+                yield text
+
+    @staticmethod
+    def _openai_text_chunks(response, metadata):
+        for chunk in response:
+            if chunk.usage:
+                metadata["usage"] = chunk.usage.model_dump(mode="json")
+            if chunk.choices:
+                choice = chunk.choices[0]
+                if choice.finish_reason:
+                    metadata["finish_reason"] = choice.finish_reason
+                if choice.delta.content:
+                    yield choice.delta.content
+
+    def _collect_stream_text(self, chunks, on_text):
+        text, pending = [], []
+        next_publish = 0.0
+
+        def publish():
+            if self.cancel_check:
+                self.cancel_check()
+            on_text("".join(pending))
+            pending.clear()
+
+        for chunk in chunks:
+            if self.remaining_seconds() <= 0:
+                raise BudgetExceeded("Đã hết thời gian của lượt xử lý.")
+            text.append(chunk)
+            pending.append(chunk)
+            now = time.monotonic()
+            if now >= next_publish:
+                publish()
+                next_publish = now + 0.15
+        if pending:
+            publish()
+        return "".join(text)
+
+    def _stream_result(self, response, read_chunks, on_text):
+        metadata = {}
+        with closing(response):
+            text = self._collect_stream_text(read_chunks(response, metadata), on_text)
+        usage = metadata.get("usage")
+        finish = metadata.get("finish_reason")
+        validate_response(text, usage, finish, metadata.get("block_reason"))
+        if not finish:
+            raise IncompleteModelResponse(text=text, usage=usage)
+        return text, usage, finish
+
     def _provider_call(
         self,
         provider,
@@ -198,6 +346,7 @@ class LLMManager:
         options = options or {}
         output_limit = options.get("max_output_tokens", self.config.budget.max_output_tokens)
         timeout = min(self.config.budget.request_timeout_seconds, self.remaining_seconds())
+        on_text = options.get("on_text") if not (json_output or response_schema) else None
         if provider == "gemini":
             from google.genai import types
 
@@ -210,16 +359,23 @@ class LLMManager:
             if json_output:
                 kwargs["response_mime_type"] = "application/json"
             if response_schema:
-                kwargs["response_json_schema"] = response_schema.model_json_schema()
+                kwargs["response_json_schema"] = provider_json_schema(
+                    response_schema, self.config.providers[provider].json_schema_mode
+                )
             if options.get("thinking_level"):
                 kwargs["thinking_config"] = types.ThinkingConfig(
                     thinking_level=options["thinking_level"]
                 )
-            response = client.models.generate_content(
+            generate = (
+                client.models.generate_content_stream if on_text else client.models.generate_content
+            )
+            response = generate(
                 model=model,
                 contents=[image.convert("RGB"), prompt] if image else [prompt],
                 config=types.GenerateContentConfig(**kwargs),
             )
+            if on_text:
+                return self._stream_result(response, self._gemini_text_chunks, on_text)
             usage = (
                 response.usage_metadata.model_dump(mode="json") if response.usage_metadata else None
             )
@@ -255,6 +411,12 @@ class LLMManager:
             }
             if json_output:
                 kwargs["response_format"] = {"type": "json_object"}
+            if on_text:
+                kwargs["stream"] = True
+                if provider == "openai":
+                    kwargs["stream_options"] = {"include_usage": True}
+                response = client.chat.completions.create(**kwargs)
+                return self._stream_result(response, self._openai_text_chunks, on_text)
             response = client.chat.completions.create(**kwargs)
             usage = response.usage.model_dump(mode="json") if response.usage else None
             text = response.choices[0].message.content or "" if response.choices else ""
@@ -273,6 +435,8 @@ class LLMManager:
         json_output=False,
         agent_role=None,
         response_schema=None,
+        *,
+        on_text=None,
     ):
         requested, requested_model, requested_key, dedicated = self._binding(
             agent_role, preferred_provider
@@ -281,6 +445,13 @@ class LLMManager:
         attempts = []
         last_error = None
         binding = self.config.roles.get(agent_role)
+        published = False
+
+        def publish(text):
+            nonlocal published
+            on_text(text)
+            published = True
+
         initial_limit = (
             binding.max_output_tokens if binding else None
         ) or self.config.budget.max_output_tokens
@@ -305,6 +476,7 @@ class LLMManager:
             for retry in range(
                 self.config.budget.transient_retries + self.config.budget.truncation_retries + 1
             ):
+                published = False
                 attempt = self._admit()
                 start = time.monotonic()
                 record = {
@@ -358,6 +530,7 @@ class LLMManager:
                                 {
                                     "max_output_tokens": output_limit,
                                     "thinking_level": binding.thinking_level if binding else None,
+                                    "on_text": publish if on_text else None,
                                 },
                             )
                         except ModelResponseError as exc:
@@ -413,6 +586,8 @@ class LLMManager:
                         finished_at=time.time(),
                     )
                     self._record(record, error=exc)
+                    if published:
+                        on_text(None)
                     attempts.append(record)
                     last_error = exc
                     if isinstance(exc, TruncatedModelResponse):
@@ -435,7 +610,17 @@ class LLMManager:
                     if not self._retryable(exc):
                         raise
                     if transient_count < self.config.budget.transient_retries:
-                        time.sleep(min(0.25 * 2**transient_count, max(0, self.remaining_seconds())))
+                        delay, reason = self._retry_delay(exc, provider, transient_count)
+                        log_event(
+                            "model.retry_wait",
+                            attempt=attempt,
+                            agent_role=agent_role,
+                            actual_provider=provider,
+                            duration_ms=round(delay * 1000, 3),
+                            reason=reason,
+                        )
+                        if not self._wait_for_retry(delay):
+                            break
                         transient_count += 1
                         continue
                     break
@@ -534,17 +719,17 @@ class LLMManager:
                         ),
                     ),
                 )
-                for chunk in response:
-                    if getattr(chunk, "usage_metadata", None):
-                        record["usage"] = chunk.usage_metadata.model_dump(mode="json")
-                    candidates = getattr(chunk, "candidates", [])
-                    if candidates and candidates[0].finish_reason:
-                        record["finish_reason"] = enum_name(candidates[0].finish_reason)
-                    if chunk.text:
+                with closing(response):
+                    for text in self._gemini_text_chunks(response, record):
                         emitted = True
-                        pieces.append(chunk.text)
-                        yield chunk.text
-                validate_response("".join(pieces), record["usage"], record.get("finish_reason"))
+                        pieces.append(text)
+                        yield text
+                validate_response(
+                    "".join(pieces),
+                    record["usage"],
+                    record.get("finish_reason"),
+                    record.get("block_reason"),
+                )
                 record["status"] = "success"
             except Exception as exc:
                 stream_error = exc
@@ -570,6 +755,20 @@ class LLMManager:
                     "error_code": record.get("error_code"),
                     "usage_metadata": token_usage(record["usage"], provider),
                 }
+
+
+def provider_json_schema(model, mode="full"):
+    """Reduce Gemini grammar branching; backend Pydantic constraints remain unchanged."""
+    schema = model.model_json_schema()
+
+    def compact(value):
+        if isinstance(value, dict):
+            return {k: compact(v) for k, v in value.items() if k not in {"maxItems", "maxLength"}}
+        if isinstance(value, list):
+            return [compact(item) for item in value]
+        return value
+
+    return compact(schema) if mode == "compact" else schema
 
 
 def safe_extract_json(text: str) -> dict:

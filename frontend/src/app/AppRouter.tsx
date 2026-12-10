@@ -2,7 +2,6 @@ import { lazy, type ComponentType } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAdmin, RequireIdentity } from "./Guards";
 import { AdminLayout } from "../layouts/AdminLayout";
-import { MainLayout } from "../layouts/MainLayout";
 import { SiteLayout } from "../layouts/SiteLayout";
 import { ProfilePage } from "../features/account/ProfilePage";
 import { ForbiddenPage, NotFoundPage } from "./RouteErrors";
@@ -15,6 +14,10 @@ const page = <T extends Record<string, unknown>, K extends keyof T>(
     default: (await loader())[name] as ComponentType,
   }));
 const LoginPage = page(() => import("../features/auth/AuthPages"), "LoginPage");
+const GuestAccessPage = page(
+  () => import("../features/auth/AuthPages"),
+  "GuestAccessPage",
+);
 const RegisterPage = page(
   () => import("../features/auth/AuthPages"),
   "RegisterPage",
@@ -39,6 +42,10 @@ const HeritageQAPage = page(
   () => import("../features/heritage-qa/pages/HeritageQAPage"),
   "HeritageQAPage",
 );
+const HeritageQAHistory = page(
+  () => import("../features/heritage-qa/pages/HeritageQAHistory"),
+  "HeritageQAHistory",
+);
 const HeritagesPage = page(
   () => import("../features/heritage/HeritagePages"),
   "HeritagesPage",
@@ -50,10 +57,6 @@ const HeritageDetailPage = page(
 const FavoritesPage = page(
   () => import("../features/account/FavoritesPage"),
   "FavoritesPage",
-);
-const FavoritePlacesPage = page(
-  () => import("../features/account/FavoritesPage"),
-  "FavoritePlacesPage",
 );
 const CatalogPage = page(
   () => import("../features/instruments/CatalogPages"),
@@ -122,6 +125,7 @@ export function AppRouter() {
         <Route path="/gioi-thieu" element={<AboutPage />} />
         <Route path="/dang-nhap" element={<LoginPage />} />
         <Route path="/dang-ky" element={<RegisterPage />} />
+        <Route path="/phien-khach" element={<GuestAccessPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -132,8 +136,14 @@ export function AppRouter() {
         />
         <Route path="/di-san/di-tich" element={<HeritagesPage />} />
         <Route path="/di-san/di-tich/:slug" element={<HeritageDetailPage />} />
-        <Route path="/bo-suu-tap" element={<FavoritePlacesPage />} />
+        <Route path="/bo-suu-tap" element={<FavoritesPage />} />
+        <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/hoi-dap" element={<HeritageQAPage />} />
+        <Route path="/hoi-dap/lich-su" element={<HeritageQAHistory />} />
+        <Route
+          path="/hoi-dap/lich-su/:conversationId"
+          element={<HeritageQAHistory />}
+        />
         <Route path="/nhac-cu" element={<CatalogPage />} />
         <Route path="/nhac-cu/:slug" element={<InstrumentDetailPage />} />
         <Route path="/cua-hang" element={<CatalogPage />} />
@@ -145,8 +155,6 @@ export function AppRouter() {
           element={<GameChallengePage />}
         />
         <Route path="/tro-choi/:vung/ket-qua" element={<GameResultPage />} />
-      </Route>
-      <Route element={<MainLayout />}>
         <Route path="/about" element={<AboutPage />} />
         <Route path="/chat" element={<HeritageQAForm />} />
         <Route path="/chat/runs/:runId" element={<HeritageQAResult />} />
@@ -155,7 +163,6 @@ export function AppRouter() {
         <Route path="/map" element={<MapPage />} />
         <Route element={<RequireIdentity />}>
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/favorites" element={<FavoritesPage />} />
         </Route>
         <Route path="/forbidden" element={<ForbiddenPage />} />
         <Route element={<RequireAdmin />}>

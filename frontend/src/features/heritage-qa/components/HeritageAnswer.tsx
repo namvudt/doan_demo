@@ -9,6 +9,7 @@ import {
 import { useApp } from "../../../app/AppContext";
 import { Button } from "../../../components/Button";
 import { EmptyState } from "../../../components/EmptyState";
+import { savePreviewRun } from "../../../preview/heritageQARuns";
 import { usePreview } from "../../../preview/PreviewProvider";
 import { Markdown } from "../../../ui/Markdown";
 import { ResilientImage } from "../../../ui/ResilientImage";
@@ -18,8 +19,9 @@ import { answerFromPreview, heritageAnswerUrl } from "../publicQuestions";
 import { executionLabels } from "../runLabels";
 import type { ApiRunState, PreviewRun } from "../types/heritageQA.types";
 import { ClarificationForm } from "./ClarificationForm";
-import { LiveModelConsent } from "./LiveModelConsent";
+import { EvidencePanel } from "./EvidencePanel";
 import { SourceReferences } from "./SourceReferences";
+import { SaveAnswerButton } from "./SaveAnswerButton";
 
 function HeritageAnswer({
   question,
@@ -133,9 +135,7 @@ export function PreviewHeritageAnswer({
     heritage?.sourceIds.includes(source.id),
   );
   const [fileUrl, setFileUrl] = useState<string>();
-  const [turns, setTurns] = useState<
-    Array<{ question: string; answer: string }>
-  >([]);
+  const [turns, setTurns] = useState(run.followUps ?? []);
   useEffect(() => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -204,12 +204,14 @@ export function PreviewHeritageAnswer({
         </div>
       )}
       <FollowUp
-        onSend={async (question) =>
-          setTurns((current) => [
-            ...current,
+        onSend={async (question) => {
+          const followUps = [
+            ...turns,
             { question, answer: answerFromPreview(question, heritage) },
-          ])
-        }
+          ];
+          savePreviewRun({ ...run, followUps });
+          setTurns(followUps);
+        }}
       />
     </HeritageAnswer>
   );
@@ -278,7 +280,7 @@ export function ApiHeritageAnswer({
 }) {
   const app = useApp();
   const navigate = useNavigate();
-  const { state, refresh } = useRunDetail(runId);
+  const { state, refresh, draft } = useRunDetail(runId);
   const [image, setImage] = useState<string>();
   const activeRun = state.run;
   const assetId = activeRun?.asset_id;
@@ -301,6 +303,8 @@ export function ApiHeritageAnswer({
     };
   }, [app.api, assetId]);
 
+  if (app.restoringIdentity)
+    return <StatusCard kind="loading" title="Đang mở lượt hỏi…" />;
   if (!app.apiSession)
     return (
       <EmptyState title="Cần đăng nhập để xem lượt hỏi">
@@ -378,7 +382,7 @@ export function ApiHeritageAnswer({
           </span>
           <small>
             {executionLabels[activeRun.execution_status]}
-            {activeRun.model_mode === "demo" ? " · Demo API" : ""}
+            {activeRun.model_mode === "demo" ? " · Mô phỏng" : ""}
           </small>
         </div>
         {state.error && (
@@ -394,6 +398,13 @@ export function ApiHeritageAnswer({
             <h2>Câu trả lời</h2>
             <Markdown>{answer}</Markdown>
           </>
+        ) : draft ? (
+          <>
+            <h2>Bản nháp trực tiếp</h2>
+            <p className="heritage-qa-live-draft" aria-live="off">
+              {draft}
+            </p>
+          </>
         ) : (
           <StatusCard
             kind={settled ? "warning" : "loading"}
@@ -408,6 +419,16 @@ export function ApiHeritageAnswer({
             {activeRun.error_type}
           </StatusCard>
         )}
+        <div className="button-row answer-actions">
+          <SaveAnswerButton
+            runId={runId}
+            saved={activeRun.bookmarked}
+            onChange={refresh}
+          />
+          <Link className="button secondary" to={`/chat/runs/${runId}`}>
+            Chi tiết lượt hỏi
+          </Link>
+        </div>
         {state.sources.length > 0 && (
           <SourceReferences
             sources={state.sources.map((source) => ({
@@ -422,6 +443,7 @@ export function ApiHeritageAnswer({
             emptyText="Chưa có nguồn hỗ trợ."
           />
         )}
+        {state.result && <EvidencePanel result={state.result} />}
       </article>
       {awaitingInput && state.result && (
         <ClarificationForm
@@ -432,7 +454,6 @@ export function ApiHeritageAnswer({
       )}
       {settled && !awaitingInput && answer && (
         <>
-          <LiveModelConsent />
           {!gate.allowed && <p className="site-qa-error">{gate.message}</p>}
           <FollowUp
             maxLength={maxLength}

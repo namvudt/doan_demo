@@ -30,17 +30,15 @@ export function CatalogFilters({
       }}
     >
       <div className="site-filter-search">
-        <label>
-          <Search size={21} aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => onChange("q", event.target.value)}
-            aria-label={placeholder}
-            placeholder={placeholder}
-            maxLength={200}
-          />
-        </label>
+        <Search size={20} aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => onChange("q", event.target.value)}
+          aria-label={placeholder}
+          placeholder={placeholder}
+          maxLength={200}
+        />
         <Button type="submit">Tìm kiếm</Button>
       </div>
       {filters.map(({ name, label, all, options, value }) => (

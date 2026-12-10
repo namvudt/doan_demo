@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!*.config.ts
+!index.html
+!src/**
+!public/**
+!tests/**
+!docker/frontend.nginx.conf

@@ -30,7 +30,7 @@ export const gameRegions: GameRegion[] = [
   {
     id: "dong-bang-song-hong",
     name: "Đồng bằng sông Hồng",
-    color: "#d77b2e",
+    color: "#a6403d",
     position: [42.4, 17],
     image: heritage + "demo-thap-rua.jpg",
     description:
@@ -39,7 +39,7 @@ export const gameRegions: GameRegion[] = [
   {
     id: "bac-trung-bo-duyen-hai-mien-trung",
     name: "Bắc Trung Bộ và duyên hải miền Trung",
-    color: "#aa8510",
+    color: "#872625",
     position: [51, 42],
     image: heritage + "co-do-hue.jpg",
     description: "Khám phá những dấu ấn kiến trúc của Huế, Hội An và Mỹ Sơn.",
@@ -47,7 +47,7 @@ export const gameRegions: GameRegion[] = [
   {
     id: "tay-nguyen",
     name: "Tây Nguyên",
-    color: "#367e69",
+    color: "#ba6460",
     position: [64.8, 71.5],
     image: artwork + "ban-do-vung.png",
     description:
@@ -56,7 +56,7 @@ export const gameRegions: GameRegion[] = [
   {
     id: "dong-nam-bo",
     name: "Đông Nam Bộ",
-    color: "#317c75",
+    color: "#9b4a48",
     position: [50, 81.2],
     image: heritage + "dinh-doc-lap.jpg",
     description:
@@ -65,7 +65,7 @@ export const gameRegions: GameRegion[] = [
   {
     id: "dong-bang-song-cuu-long",
     name: "Đồng bằng sông Cửu Long",
-    color: "#646bad",
+    color: "#6b2528",
     position: [36.3, 90.2],
     image: artwork + "hoa-sen-trai.png",
     description:

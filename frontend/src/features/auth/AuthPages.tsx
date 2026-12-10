@@ -1,5 +1,5 @@
 import { AuthLayout } from "../../layouts/AuthLayout";
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import {
   Link,
   Navigate,
@@ -7,7 +7,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
+import { ApiError } from "../../api/contracts";
 import { useApp } from "../../app/AppContext";
 import { usePreview } from "../../preview/PreviewProvider";
 import { PreviewValidationError } from "../../preview/types";
@@ -15,11 +15,7 @@ import { Button } from "../../components/Button";
 import { Field, StatusCard } from "../../ui/Ui";
 
 function safeReturnTo(value: unknown) {
-  return typeof value === "string" &&
-    value.startsWith("/") &&
-    !value.startsWith("//")
-    ? value
-    : "/chat";
+  return typeof value === "string" && /^\/(?![\\/])/.test(value) ? value : "/";
 }
 
 export function LoginPage() {
@@ -27,83 +23,33 @@ export function LoginPage() {
   const preview = usePreview();
   const navigate = useNavigate();
   const location = useLocation();
-  const publicLogin = location.pathname === "/dang-nhap";
-  const registerPath = publicLogin ? "/dang-ky" : "/register";
-  const returnTo = safeReturnTo(
-    (location.state as { from?: string } | null)?.from ??
-      (publicLogin ? "/" : undefined),
-  );
-  const [email, setEmail] = useState(
-    app.mode === "preview" ? "user@preview.local" : "",
-  );
-  const [password, setPassword] = useState(
-    app.mode === "preview" ? "Demo123!" : "",
-  );
-  const [loginChoice, setLoginKind] = useState<"guest" | "account">(
-    publicLogin && !new URLSearchParams(location.search).has("khach")
-      ? "account"
-      : "guest",
-  );
-  const loginKind = app.capabilities?.features?.accounts
-    ? loginChoice
-    : "guest";
-  const [token, setToken] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [params] = useSearchParams();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (app.mode === "preview" && preview.isAuthenticated)
-    return <Navigate to={returnTo} replace />;
-  if (app.mode === "api" && app.apiSession)
-    return (
-      <AuthLayout
-        eyebrow="PHIÊN HIỆN TẠI"
-        title="Bạn đang có một phiên truy cập"
-        description="Kết thúc phiên hiện tại trước khi đăng nhập bằng danh tính khác."
-      >
-        <Button
-          onClick={() =>
-            void app
-              .logoutApiSession()
-              .then(() => setLoginKind("account"))
-              .catch((reason: unknown) =>
-                setError(
-                  reason instanceof Error
-                    ? reason.message
-                    : "Không đăng xuất được.",
-                ),
-              )
-          }
-        >
-          Đăng xuất phiên hiện tại
-        </Button>
-        <p>
-          <Link to="/profile">Giữ phiên và mở hồ sơ</Link>
-        </p>
-        {error && <p role="alert">{error}</p>}
-      </AuthLayout>
-    );
+  if (params.has("khach"))
+    return <Navigate to="/phien-khach" state={location.state} replace />;
+  if (app.mode === "preview" ? preview.isAuthenticated : app.account)
+    return <Navigate to="/" replace />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
     setBusy(true);
     try {
-      if (app.mode === "preview") {
-        preview.login({ email, password });
-      } else if (loginKind === "account") {
-        await app.loginAccount(email, password);
-        setPassword("");
-      } else if (token.trim()) {
-        await app.attachGuestToken(token.trim());
-        setToken("");
-      } else {
-        await app.createGuestSession("Heritage Web");
-      }
-      navigate(returnTo, { replace: true });
+      if (app.mode === "preview") preview.login({ email, password });
+      else await app.loginAccount(email.trim(), password);
+      navigate("/", { replace: true });
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : "Không thể tiếp tục.",
+        reason instanceof PreviewValidationError ||
+          (reason instanceof ApiError && reason.status === 401)
+          ? "Email hoặc mật khẩu không đúng."
+          : reason instanceof ApiError && reason.status === 429
+            ? "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau."
+            : "Không thể đăng nhập. Vui lòng thử lại.",
       );
     } finally {
       setBusy(false);
@@ -112,184 +58,45 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      eyebrow={app.mode === "preview" ? "UI PREVIEW" : "API INTEGRATION"}
-      title={
-        app.mode === "preview"
-          ? "Đăng nhập"
-          : loginKind === "account"
-            ? "Đăng nhập tài khoản"
-            : "Truy cập phiên khách"
-      }
-      description={
-        app.mode === "preview"
-          ? "Chỉ dùng danh tính giả bên dưới. Mật khẩu không được lưu hoặc gửi đến backend."
-          : loginKind === "account"
-            ? "Đăng nhập để dùng lại hội thoại và di sản đã lưu trên các thiết bị."
-            : "Tạo phiên khách hoặc đăng nhập tài khoản để tiếp tục."
-      }
+      className="account-auth-card"
+      title="Đăng nhập"
       footer={
-        app.mode === "preview" ? (
-          <p>
-            Bạn chưa có tài khoản?{" "}
-            <Link to={registerPath} state={location.state}>
-              Đăng ký ngay
-            </Link>
-          </p>
-        ) : (
-          <p>
-            {app.capabilities?.features?.accounts ? (
-              <Link to={registerPath} state={location.state}>
-                Đăng ký tài khoản
-              </Link>
-            ) : (
-              "Tài khoản chưa được backend này hỗ trợ."
-            )}
-          </p>
-        )
+        <p>
+          Bạn chưa có tài khoản? <Link to="/dang-ky">Đăng ký ngay</Link>
+        </p>
       }
     >
-      {app.mode === "api" && app.capabilities?.features?.accounts && (
-        <div className="button-row">
-          <Button
-            tone={loginKind === "guest" ? "primary" : "secondary"}
-            onClick={() => {
-              setLoginKind("guest");
-              setError("");
-            }}
-          >
-            Phiên khách
-          </Button>
-          <Button
-            tone={loginKind === "account" ? "primary" : "secondary"}
-            onClick={() => {
-              setLoginKind("account");
-              setError("");
-            }}
-          >
-            Tài khoản
-          </Button>
-        </div>
-      )}
-      <form
-        className="form-stack"
-        onSubmit={submit}
-        noValidate={app.mode === "preview"}
-      >
-        {app.mode === "preview" ? (
-          <>
-            <Field
-              label="Email mô phỏng"
-              hint="user@preview.local hoặc admin@preview.local"
-            >
-              <input
-                type="email"
-                value={email}
-                placeholder="Nhập email"
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="off"
-                required
-              />
-            </Field>
-            <Field label="Mật khẩu mô phỏng" hint="Demo123!">
-              <span className="input-with-action">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  placeholder="Nhập mật khẩu"
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="off"
-                  required
-                />
-                <button
-                  type="button"
-                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </span>
-            </Field>
-            <div className="form-row-between">
-              <span className="muted small">Không dùng thông tin thật.</span>
-              <Link to="/forgot-password">Quên mật khẩu?</Link>
-            </div>
-          </>
-        ) : loginKind === "account" ? (
-          <>
-            <Field label="Email tài khoản">
-              <input
-                type="email"
-                value={email}
-                placeholder="Nhập email"
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="username"
-                required
-              />
-            </Field>
-            <Field label="Mật khẩu tài khoản">
-              <input
-                type="password"
-                value={password}
-                placeholder="Nhập mật khẩu"
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="current-password"
-                required
-              />
-            </Field>
-          </>
-        ) : (
-          <>
-            {app.capabilities?.session_bootstrap_required ? (
-              <StatusCard kind="warning" title="Backend yêu cầu bootstrap">
-                Trình duyệt không được nhận bootstrap token. Hãy dán guest
-                access token do operator cấp.
-              </StatusCard>
-            ) : (
-              <StatusCard kind="info" title="Có thể tạo phiên khách">
-                Phiên mới chỉ sở hữu ảnh và lịch sử run của chính phiên đó. Đăng
-                xuất sẽ thu hồi phiên và hủy run đang hoạt động.
-              </StatusCard>
-            )}
-            <Field
-              label="Guest access token (nếu đã được cấp)"
-              hint="Chỉ giữ trong bộ nhớ tab; không ghi vào URL hoặc localStorage."
-            >
-              <span className="input-with-action">
-                <input
-                  type="password"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  autoComplete="off"
-                />
-                <KeyRound size={17} />
-              </span>
-            </Field>
-          </>
-        )}
+      <form className="form-stack" onSubmit={submit}>
+        <Field label="Email">
+          <input
+            name="email"
+            type="email"
+            autoComplete="username"
+            placeholder="Nhập email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            maxLength={254}
+            required
+          />
+        </Field>
+        <Field label="Mật khẩu">
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Nhập mật khẩu"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+        </Field>
         {error && (
           <p className="form-alert" role="alert">
             {error}
           </p>
         )}
-        <Button
-          type="submit"
-          disabled={
-            busy ||
-            (app.mode === "api" &&
-              loginKind === "guest" &&
-              app.capabilities?.session_bootstrap_required &&
-              !token.trim())
-          }
-        >
-          {busy
-            ? "Đang xác thực…"
-            : app.mode === "preview"
-              ? "Đăng nhập Preview"
-              : loginKind === "account"
-                ? "Đăng nhập tài khoản"
-                : token.trim()
-                  ? "Dùng token được cấp"
-                  : "Tạo phiên khách"}
+        <Button type="submit" disabled={busy || app.restoringIdentity}>
+          {busy ? "Đang đăng nhập…" : "Đăng nhập"}
         </Button>
       </form>
     </AuthLayout>
@@ -300,8 +107,6 @@ export function RegisterPage() {
   const app = useApp();
   const preview = usePreview();
   const navigate = useNavigate();
-  const location = useLocation();
-  const loginPath = location.pathname === "/dang-ky" ? "/dang-nhap" : "/login";
   const [values, setValues] = useState({
     fullName: "",
     email: "",
@@ -312,40 +117,47 @@ export function RegisterPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const update =
-    (key: keyof typeof values) =>
-    (event: React.ChangeEvent<HTMLInputElement>) =>
-      setValues((current) => ({ ...current, [key]: event.target.value }));
+    (key: keyof typeof values) => (event: ChangeEvent<HTMLInputElement>) => {
+      const value = event.target.value;
+      setValues((current) => ({ ...current, [key]: value }));
+      setErrors((current) => ({ ...current, [key]: "" }));
+    };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
     setError("");
-    setErrors({});
+    const passwordLength = Array.from(values.password).length;
+    const validation: Record<string, string> = {};
+    if (app.mode === "api") {
+      if (!values.fullName.trim())
+        validation.fullName = "Hãy nhập tên của bạn.";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()))
+        validation.email = "Hãy nhập email hợp lệ.";
+      if (passwordLength < 12)
+        validation.password = "Mật khẩu cần ít nhất 12 ký tự.";
+      if (passwordLength > 128)
+        validation.password = "Mật khẩu chỉ được tối đa 128 ký tự.";
+      if (values.password !== values.passwordConfirmation)
+        validation.passwordConfirmation = "Hai mật khẩu chưa khớp.";
+    }
+    setErrors(validation);
+    if (Object.keys(validation).length) return;
+
+    setBusy(true);
     try {
       if (app.mode === "preview") preview.register(values);
-      else {
-        if (values.password !== values.passwordConfirmation)
-          throw new Error("Hai mật khẩu chưa khớp.");
+      else
         await app.registerAccount(
-          values.fullName,
-          values.email,
+          values.fullName.trim(),
+          values.email.trim(),
           values.password,
         );
-        setValues((current) => ({
-          ...current,
-          password: "",
-          passwordConfirmation: "",
-        }));
-      }
-      const from = (location.state as { from?: string } | null)?.from;
-      navigate(from ? safeReturnTo(from) : "/profile", { replace: true });
+      navigate("/", { replace: true });
     } catch (reason) {
       if (reason instanceof PreviewValidationError) setErrors(reason.fields);
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Không thể tạo hồ sơ mô phỏng.",
-      );
+      else if (reason instanceof ApiError && reason.status === 409)
+        setErrors({ email: "Email này đã được đăng ký." });
+      else setError("Không thể đăng ký. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -353,123 +165,134 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      eyebrow={app.mode === "preview" ? "HỒ SƠ MÔ PHỎNG" : "TÀI KHOẢN"}
+      className="account-auth-card"
       title="Đăng ký"
-      description={
-        app.mode === "preview"
-          ? "Luồng này chỉ hoạt động trong UI Preview; không tạo tài khoản hoặc gửi email thật."
-          : "Tạo tài khoản trên backend. Mật khẩu cần ít nhất 12 ký tự."
-      }
       footer={
         <p>
-          Bạn đã có tài khoản?{" "}
-          <Link to={loginPath} state={location.state}>
-            Đăng nhập ngay
-          </Link>
+          Bạn đã có tài khoản? <Link to="/dang-nhap">Đăng nhập ngay</Link>
         </p>
       }
     >
-      {app.mode === "api" && !app.capabilities?.features?.accounts ? (
-        <StatusCard kind="warning" title="Đăng ký chưa được API hỗ trợ">
-          Backend chỉ có phiên khách.{" "}
-          <Link to="/login">Đi đến truy cập phiên khách</Link>.
-        </StatusCard>
-      ) : (
-        <form
-          className="form-stack"
-          onSubmit={submit}
-          noValidate={app.mode === "preview"}
-        >
-          <Field
-            label={
-              app.mode === "preview"
-                ? "Họ và tên mô phỏng"
-                : "Tên hiển thị tài khoản"
-            }
-            error={errors.fullName}
-          >
-            <input
-              value={values.fullName}
-              placeholder="Nhập tên của bạn"
-              onChange={update("fullName")}
-              aria-invalid={Boolean(errors.fullName)}
-              autoComplete={app.mode === "api" ? "name" : "off"}
-              required
-              maxLength={app.mode === "api" ? 80 : undefined}
-            />
-          </Field>
-          <Field
-            label={
-              app.mode === "preview" ? "Email mô phỏng" : "Email tài khoản"
-            }
-            error={errors.email}
-          >
-            <input
-              type="email"
-              value={values.email}
-              placeholder="Nhập email"
-              onChange={update("email")}
-              aria-invalid={Boolean(errors.email)}
-              autoComplete={app.mode === "api" ? "email" : "off"}
-              required
-              maxLength={254}
-            />
-          </Field>
-          <div className="form-grid-2">
-            <Field
-              label={
-                app.mode === "preview"
-                  ? "Mật khẩu mô phỏng"
-                  : "Mật khẩu tài khoản"
-              }
-              error={errors.password}
-            >
-              <input
-                type="password"
-                value={values.password}
-                placeholder="Nhập mật khẩu"
-                onChange={update("password")}
-                aria-invalid={Boolean(errors.password)}
-                autoComplete={app.mode === "api" ? "new-password" : "off"}
-                required
-                minLength={app.mode === "api" ? 12 : undefined}
-                maxLength={app.mode === "api" ? 128 : undefined}
-              />
-            </Field>
-            <Field
-              label="Xác nhận mật khẩu"
-              error={errors.passwordConfirmation}
-            >
-              <input
-                type="password"
-                value={values.passwordConfirmation}
-                placeholder="Nhập lại mật khẩu"
-                onChange={update("passwordConfirmation")}
-                aria-invalid={Boolean(errors.passwordConfirmation)}
-                autoComplete={app.mode === "api" ? "new-password" : "off"}
-                required
-                maxLength={app.mode === "api" ? 128 : undefined}
-              />
-            </Field>
-          </div>
-          <p className="small muted">
-            Tài khoản công khai luôn bắt đầu với vai trò người dùng; không thể
-            tự chọn quản trị viên.
+      <form className="form-stack" onSubmit={submit} noValidate>
+        <Field label="Tên hiển thị" error={errors.fullName}>
+          <input
+            name="name"
+            autoComplete="name"
+            placeholder="Nhập tên của bạn"
+            value={values.fullName}
+            onChange={update("fullName")}
+            aria-invalid={Boolean(errors.fullName)}
+            maxLength={80}
+            required
+          />
+        </Field>
+        <Field label="Email" error={errors.email}>
+          <input
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="Nhập email"
+            value={values.email}
+            onChange={update("email")}
+            aria-invalid={Boolean(errors.email)}
+            maxLength={254}
+            required
+          />
+        </Field>
+        <Field label="Mật khẩu" error={errors.password}>
+          <input
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Nhập mật khẩu"
+            value={values.password}
+            onChange={update("password")}
+            aria-invalid={Boolean(errors.password)}
+            required
+          />
+        </Field>
+        <Field label="Xác nhận mật khẩu" error={errors.passwordConfirmation}>
+          <input
+            name="confirm-password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Nhập lại mật khẩu"
+            value={values.passwordConfirmation}
+            onChange={update("passwordConfirmation")}
+            aria-invalid={Boolean(errors.passwordConfirmation)}
+            required
+          />
+        </Field>
+        {error && (
+          <p className="form-alert" role="alert">
+            {error}
           </p>
-          {error && (
-            <p className="form-alert" role="alert">
-              {error}
-            </p>
-          )}
-          <Button type="submit" disabled={busy}>
-            {busy
-              ? "Đang tạo…"
-              : app.mode === "preview"
-                ? "Tạo hồ sơ Preview"
-                : "Tạo tài khoản"}
-          </Button>
-        </form>
-      )}
+        )}
+        <Button type="submit" disabled={busy || app.restoringIdentity}>
+          {busy ? "Đang đăng ký…" : "Đăng ký"}
+        </Button>
+      </form>
+    </AuthLayout>
+  );
+}
+
+export function GuestAccessPage() {
+  const app = useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = safeReturnTo(
+    (location.state as { from?: string } | null)?.from,
+  );
+  const [token, setToken] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const needsToken = app.capabilities?.session_bootstrap_required;
+
+  if (app.apiSession || app.mode === "preview")
+    return <Navigate to={returnTo} replace />;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (needsToken) await app.attachGuestToken(token.trim());
+      else await app.createGuestSession("Khách");
+      navigate(returnTo, { replace: true });
+    } catch {
+      setError(
+        needsToken
+          ? "Mã phiên khách đã hết hạn hoặc không hợp lệ."
+          : "Không thể mở phiên khách. Vui lòng thử lại.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthLayout title="Phiên khách">
+      <form className="form-stack" onSubmit={submit}>
+        {needsToken && (
+          <Field label="Mã phiên khách đã cấp">
+            <input
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              type="password"
+              autoComplete="off"
+              required
+            />
+          </Field>
+        )}
+        {error && (
+          <p className="form-alert" role="alert">
+            {error}
+          </p>
+        )}
+        <Button type="submit" disabled={busy || app.restoringIdentity}>
+          {busy ? "Đang mở…" : "Tiếp tục với tư cách khách"}
+        </Button>
+      </form>
     </AuthLayout>
   );
 }
@@ -482,16 +305,13 @@ export function ForgotPasswordPage() {
     <AuthLayout
       eyebrow="KHÔI PHỤC"
       title="Quên mật khẩu"
-      description="Màn hình mô phỏng để kiểm tra trạng thái giao diện; không có email nào được gửi."
+      description={app.mode === "preview" ? "Luồng khôi phục mô phỏng." : undefined}
     >
       {app.mode !== "preview" ? (
         <StatusCard
           kind="warning"
-          title="Backend không có API khôi phục mật khẩu"
-        >
-          Hãy dùng guest access token do operator cấp hoặc tạo phiên khách nếu
-          được phép.
-        </StatusCard>
+          title="Khôi phục mật khẩu chưa khả dụng"
+        />
       ) : sent ? (
         <StatusCard kind="success" title="Đã mô phỏng gửi hướng dẫn">
           Không có email thật được gửi. Bạn có thể mở{" "}

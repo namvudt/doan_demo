@@ -10,6 +10,7 @@ export function SiteLayout() {
   const auth = [
     "/dang-nhap",
     "/dang-ky",
+    "/phien-khach",
     "/login",
     "/register",
     "/forgot-password",
@@ -28,7 +29,7 @@ export function SiteLayout() {
       <main id="main-content" className={auth ? "site-auth-main" : undefined}>
         <Outlet />
       </main>
-      <Footer publicSite />
+      <Footer />
       {settingsOpen && (
         <ConnectionDialog
           onClose={() => setSettingsOpen(false)}

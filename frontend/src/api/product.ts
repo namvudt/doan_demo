@@ -239,10 +239,18 @@ export class ProductApi {
       body: { display_name: displayName, version },
     });
   }
-  conversations(signal?: AbortSignal) {
-    return this.request("conversations?limit=100", conversationPageSchema, {
-      signal,
+  changePassword(currentPassword: string, newPassword: string) {
+    return this.request("users/me/password", z.undefined(), {
+      method: "POST",
+      body: { current_password: currentPassword, new_password: newPassword },
     });
+  }
+  conversations(signal?: AbortSignal, offset = 0, limit = 100) {
+    return this.request(
+      `conversations?limit=${limit}&offset=${offset}`,
+      conversationPageSchema,
+      { signal },
+    );
   }
   createConversation(title: string, memoryEnabled = false) {
     return this.request("conversations", conversationSchema, {
@@ -257,9 +265,9 @@ export class ProductApi {
       { signal },
     );
   }
-  messages(id: string, signal?: AbortSignal) {
+  messages(id: string, signal?: AbortSignal, offset = 0) {
     return this.request(
-      `conversations/${encodeURIComponent(id)}/messages?limit=100`,
+      `conversations/${encodeURIComponent(id)}/messages?limit=100&offset=${offset}`,
       messagePageSchema,
       { signal },
     );
@@ -271,9 +279,9 @@ export class ProductApi {
       { method: "DELETE" },
     );
   }
-  favorites(signal?: AbortSignal) {
+  favorites(signal?: AbortSignal, limit = 100) {
     return this.request(
-      "users/me/heritage-favorites?limit=100",
+      `users/me/heritage-favorites?limit=${limit}`,
       favoritePageSchema,
       { signal },
     );

@@ -6,13 +6,7 @@ import {
   type FormEvent,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  Archive,
-  Landmark,
-  MessageSquareText,
-  SearchCheck,
-  X,
-} from "lucide-react";
+import { Landmark, MessageSquareText, SearchCheck, X } from "lucide-react";
 import {
   ApiError,
   createIdempotencyKey,
@@ -33,7 +27,6 @@ import { ChatComposer } from "../components/ChatComposer";
 import { HeritageQuestionForm } from "../components/HeritageQuestionForm";
 import { ConversationHistory } from "../components/ConversationHistory";
 import { FollowUpComposer } from "../components/FollowUpComposer";
-import { LiveModelConsent } from "../components/LiveModelConsent";
 import { useHeritageChat } from "../hooks/useHeritageChat";
 import type { PreviewRun } from "../types/heritageQA.types";
 import { executionLabels } from "../runLabels";
@@ -310,12 +303,7 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
   const [audience, setAudience] = useState<"tourist" | "student">("tourist");
   const [file, setFile] = useState<File | null>(null);
   const [selectedSample, setSelectedSample] = useState(
-    params.get("sample") ||
-      (publicSite &&
-      !heritageId &&
-      app.apiSamples.some(({ sample_id }) => sample_id === "ho_guom")
-        ? "ho_guom"
-        : ""),
+    params.get("sample") || "",
   );
   const [asset, setAsset] = useState<AssetView | null>(null);
   const [imageUrl, setImageUrl] = useState<string>();
@@ -334,8 +322,28 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
   const publicSubmit = useRef(false);
   const gate = evaluateRunModelMode(app.capabilities, {
     allowLiveModelCalls: app.allowLiveModelCalls,
-    liveModelConsent: app.liveModelConsent,
+    liveModelConsent: app.liveModelConsent || !app.apiSession,
   });
+  const { apiSession, capabilities, createGuestSession, restoringIdentity } =
+    app;
+  const restrictedGuest =
+    capabilities?.session_bootstrap_required && !apiSession;
+  useEffect(() => {
+    if (
+      apiSession ||
+      restoringIdentity ||
+      !capabilities ||
+      capabilities.session_bootstrap_required
+    )
+      return;
+    let active = true;
+    void createGuestSession("Khách").catch(() => {
+      if (active) setError("Không thể mở phiên khách. Vui lòng thử gửi lại.");
+    });
+    return () => {
+      active = false;
+    };
+  }, [apiSession, capabilities, createGuestSession, restoringIdentity]);
 
   const historyGeneration = useRef(0);
   const loadRuns = useCallback(async () => {
@@ -468,23 +476,21 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
     event.preventDefault();
     if (publicSite && publicSubmit.current) return;
     setError("");
-    if (!app.apiSession)
-      return navigate("/login", {
-        state: { from: `/chat${params.size ? `?${params}` : ""}` },
-      });
     if (!gate.allowed) return setError(gate.message);
     if (!question.trim()) return setError("Hãy nhập câu hỏi.");
     if (sampleLoading || heritageImageLoading) return;
     if (!asset && !file && !selectedSample)
-      return setError("Hãy tải ảnh hoặc chọn sample thật từ backend.");
+      return setError("Hãy tải ảnh hoặc chọn ảnh mẫu.");
     if (publicSite) publicSubmit.current = true;
     setLoading(true);
     try {
+      if (!app.apiSession) await app.createGuestSession("Khách");
       let activeAsset = asset;
       if (!activeAsset && file) activeAsset = await app.api.uploadAsset(file);
       if (!activeAsset && selectedSample)
         activeAsset = await app.api.useSample(selectedSample);
-      if (!activeAsset) throw new Error("Không tạo được asset.");
+      if (!activeAsset)
+        throw new Error("Không tải được ảnh. Vui lòng thử lại.");
       setAsset(activeAsset);
       if (publicSite && conversationSupported && !publicConversation.current) {
         const conversation = await app.product.createConversation(
@@ -561,9 +567,12 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
         navigate(`/chat/runs/${run.run_id}`);
       }
     } catch (reason) {
-      const apiError = reason instanceof ApiError ? reason : null;
       setError(
-        `${reason instanceof Error ? reason.message : "Không thể tạo run."}${apiError?.requestId ? ` · Request ID: ${apiError.requestId}` : ""}`,
+        reason instanceof ApiError && reason.status === 429
+          ? "Bạn đã đạt giới hạn gửi câu hỏi. Vui lòng thử lại sau."
+          : reason instanceof Error && !(reason instanceof ApiError)
+            ? reason.message
+            : "Không gửi được câu hỏi. Vui lòng thử lại.",
       );
     } finally {
       publicSubmit.current = false;
@@ -587,49 +596,6 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
     }
   };
 
-  if (publicSite && !app.apiSession)
-    return (
-      <EmptyState
-        title="Đăng nhập để gửi câu hỏi"
-        icon={<MessageSquareText size={28} />}
-      >
-        <Link
-          className="button primary"
-          to="/dang-nhap"
-          state={{ from: `/hoi-dap${params.size ? `?${params}` : ""}` }}
-        >
-          Đăng nhập
-        </Link>{" "}
-        <Link
-          className="button secondary"
-          to="/dang-nhap?khach"
-          state={{ from: `/hoi-dap${params.size ? `?${params}` : ""}` }}
-        >
-          Tiếp tục với tư cách khách
-        </Link>
-      </EmptyState>
-    );
-  if (!app.apiSession)
-    return (
-      <div className="page-shell">
-        <header className="page-heading">
-          <div>
-            <span className="eyebrow">API INTEGRATION</span>
-            <h1>Hỏi đáp hình ảnh</h1>
-          </div>
-        </header>
-        <EmptyState title="Cần một phiên khách" icon={<Archive size={28} />}>
-          Tạo hoặc gắn guest access token để sở hữu asset và run.{" "}
-          <Link
-            to="/login"
-            state={{ from: `/chat${params.size ? `?${params}` : ""}` }}
-          >
-            Truy cập phiên khách
-          </Link>
-          .
-        </EmptyState>
-      </div>
-    );
   const QuestionForm = publicSite ? HeritageQuestionForm : ChatComposer;
   const wrap = (children: React.ReactNode) =>
     publicSite ? (
@@ -685,61 +651,86 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
           </p>
         </header>
       )}
-      <div className="chat-notices">
-        <LiveModelConsent />
-        {!gate.allowed && (
-          <StatusCard
-            kind={
-              gate.code === "LIVE_MODEL_CONSENT_REQUIRED" ? "warning" : "error"
-            }
-            title="Chưa thể gửi câu hỏi"
-          >
-            {gate.message}
-          </StatusCard>
-        )}
-        {preflight && (
-          <StatusCard
-            kind={preflight.ready ? "success" : "warning"}
-            title={
-              preflight.ready
-                ? "Hệ thống sẵn sàng"
-                : "Hệ thống cần được kiểm tra"
-            }
-          >
-            <p>
-              {preflight.ready
-                ? "Các thành phần xử lý đã sẵn sàng. Kiểm tra này chưa xác nhận quota cho tác vụ AI."
-                : "Một số thành phần xử lý chưa sẵn sàng. Hãy kiểm tra lại trước khi gửi."}
-            </p>
-            <details className="chat-readiness-details">
-              <summary>Thông tin kết nối</summary>
-              {preflight.roles
-                .map(
-                  (role) =>
-                    `${role.role}: ${role.ready ? "ready" : role.error_code || "not ready"}`,
-                )
-                .join(" · ")}
-            </details>
-          </StatusCard>
-        )}
-        {heritageId && activeHeritage && (
-          <StatusCard
-            kind={heritage.loading || heritageImageLoading ? "loading" : "info"}
-            title={
-              heritageImageLoading
-                ? "Đang chuẩn bị ảnh di sản…"
-                : asset && importCatalogImage
-                  ? "Đã chọn ảnh từ hồ sơ di sản"
-                  : "Chọn ảnh cho câu hỏi này"
-            }
-          >
-            {heritage.error ||
-              (asset && importCatalogImage
-                ? `Ảnh ${heritage.record?.name || "di sản"} đã được gắn vào phiên của bạn. Hãy nhập câu hỏi để bắt đầu. Nguồn metadata trong hồ sơ chưa được dùng làm bằng chứng RAG.`
-                : "Hãy chọn hoặc tải ảnh và viết đầy đủ nội dung bạn muốn hỏi.")}
-          </StatusCard>
-        )}
-      </div>
+      {(restrictedGuest ||
+        (!gate.allowed && Boolean(capabilities || app.capabilitiesError)) ||
+        (!publicSite && preflight) ||
+        (!publicSite && heritageId && activeHeritage)) && (
+        <div className="chat-notices">
+          {restrictedGuest && (
+            <StatusCard
+              kind="info"
+              title="Đăng nhập hoặc mở phiên khách để gửi câu hỏi"
+            >
+              <Link to="/dang-nhap">Đăng nhập</Link>
+              {" · "}
+              <Link
+                to="/phien-khach"
+                state={{
+                  from: `${publicSite ? "/hoi-dap" : "/chat"}${params.size ? `?${params}` : ""}`,
+                }}
+              >
+                Dùng mã phiên khách
+              </Link>
+            </StatusCard>
+          )}
+          {!gate.allowed && (capabilities || app.capabilitiesError) && (
+            <StatusCard kind="warning" title="Chưa thể gửi câu hỏi">
+              Dịch vụ hỏi đáp đang gián đoạn.{" "}
+              <Button
+                type="button"
+                tone="secondary"
+                onClick={app.refreshCapabilities}
+              >
+                Thử lại
+              </Button>
+            </StatusCard>
+          )}
+          {!publicSite && preflight && (
+            <StatusCard
+              kind={preflight.ready ? "success" : "warning"}
+              title={
+                preflight.ready
+                  ? "Hệ thống sẵn sàng"
+                  : "Hệ thống cần được kiểm tra"
+              }
+            >
+              <p>
+                {preflight.ready
+                  ? "Các thành phần xử lý đã sẵn sàng. Kiểm tra này chưa xác nhận quota cho tác vụ AI."
+                  : "Một số thành phần xử lý chưa sẵn sàng. Hãy kiểm tra lại trước khi gửi."}
+              </p>
+              <details className="chat-readiness-details">
+                <summary>Thông tin kết nối</summary>
+                {preflight.roles
+                  .map(
+                    (role) =>
+                      `${role.role}: ${role.ready ? "ready" : role.error_code || "not ready"}`,
+                  )
+                  .join(" · ")}
+              </details>
+            </StatusCard>
+          )}
+          {!publicSite && heritageId && activeHeritage && (
+            <StatusCard
+              kind={
+                heritage.loading || heritageImageLoading ? "loading" : "info"
+              }
+              title={
+                heritageImageLoading
+                  ? "Đang chuẩn bị ảnh di sản…"
+                  : asset && importCatalogImage
+                    ? "Đã chọn ảnh từ hồ sơ di sản"
+                    : "Chọn ảnh cho câu hỏi này"
+              }
+            >
+              {heritage.error ||
+                (asset && importCatalogImage
+                  ? `Ảnh ${heritage.record?.name || "di sản"} đã được gắn vào phiên của bạn. Hãy nhập câu hỏi để bắt đầu. Nguồn metadata trong hồ sơ chưa được dùng làm bằng chứng RAG.`
+                  : "Hãy chọn hoặc tải ảnh và viết đầy đủ nội dung bạn muốn hỏi.")}
+            </StatusCard>
+          )}
+        </div>
+      )}
       <QuestionForm
         question={question}
         onQuestionChange={setQuestion}
@@ -774,10 +765,6 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
                     placeholder="Có thể để trống để nhận diện từ ảnh"
                   />
                 </Field>
-                <small>
-                  Được gửi như gợi ý từ bạn, không phải đáp án hoặc bằng chứng
-                  đã xác minh.
-                </small>
               </details>
             ) : null}
           </>
@@ -827,16 +814,14 @@ function ApiChat({ publicSite = false }: { publicSite?: boolean }) {
         disabled={
           sampleLoading ||
           heritageImageLoading ||
+          restoringIdentity ||
+          Boolean(restrictedGuest) ||
+          Boolean(selectedSample && !app.apiSession) ||
           !gate.allowed ||
           (!asset && !file && !selectedSample)
         }
         submitLabel="Gửi câu hỏi"
         busyLabel="Đang gửi…"
-        notice={
-          app.capabilities?.model_mode === "live"
-            ? "Ảnh và câu hỏi được gửi tới AI theo cấu hình hệ thống; mỗi tác vụ có thể phát sinh chi phí."
-            : "Chế độ demo trả kết quả mô phỏng; ảnh và câu hỏi được gửi tới máy chủ."
-        }
         auxiliaryAction={
           <Button
             type="button"

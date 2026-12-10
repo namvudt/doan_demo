@@ -4,7 +4,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #16231e;
+  background: var(--panel);
   isolation: isolate;
 }
 .resilient-image > img {
@@ -36,8 +36,8 @@
   text-align: center;
 }
 .image-loading {
-  color: #9bab9080;
-  background: #16231e;
+  color: var(--muted);
+  background: var(--panel);
 }
 .image-loading::before {
   content: "";
@@ -46,7 +46,7 @@
   background: linear-gradient(
     110deg,
     transparent 20%,
-    #9bb88b20 45%,
+    #a3353220 45%,
     transparent 70%
   );
   transform: translateX(-100%);
@@ -56,26 +56,26 @@
   position: relative;
 }
 .image-fallback {
-  color: #adbead;
+  color: var(--muted);
   background:
-    radial-gradient(ellipse at 80% 20%, #c8af7120, transparent 60%),
-    repeating-linear-gradient(135deg, transparent 0 24px, #d6bf7b06 25px 26px),
-    linear-gradient(145deg, #263b2e, #101d17);
+    radial-gradient(ellipse at 80% 20%, #a3353220, transparent 60%),
+    repeating-linear-gradient(135deg, transparent 0 24px, #a3353206 25px 26px),
+    linear-gradient(145deg, var(--panel-2), var(--panel));
 }
 .image-fallback-symbol {
   display: grid;
   place-items: center;
   width: 75px;
   height: 75px;
-  border: 1px solid #c8b37855;
+  border: 1px solid var(--line-strong);
   border-radius: 50%;
-  color: #d7bf86;
-  background: #d7bf8610;
+  color: var(--site-red);
+  background: #a3353210;
 }
 .image-fallback > strong {
-  font-family: var(--serif, Georgia, serif);
+  font-family: inherit;
   font-size: clamp(1.05rem, 2vw, 1.6rem);
-  color: #e1dac5;
+  color: var(--site-red);
 }
 .image-fallback > span:not(.image-fallback-symbol) {
   display: inline-flex;
@@ -87,17 +87,17 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #aebc9566;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
   padding: 8px 12px;
-  background: #213629;
-  color: #e5d8b0;
+  background: var(--panel);
+  color: var(--site-red);
   font: inherit;
   font-size: 0.74rem;
 }
 .image-retry:hover {
-  background: #314a37;
-  border-color: #d7bf86;
+  background: var(--panel-3);
+  border-color: var(--site-red);
 }
 .heritage-card-image > .resilient-image {
   height: 100%;
@@ -117,14 +117,14 @@
   display: flex;
   align-items: start;
   gap: 7px;
-  color: #a7b5a9;
+  color: var(--muted);
   font-size: 0.69rem;
   line-height: 1.65;
   margin-top: -25px;
   margin-bottom: 34px;
 }
 .image-attribution a {
-  color: #d7bf86;
+  color: var(--site-red);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

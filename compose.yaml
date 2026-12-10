@@ -1,3 +1,5 @@
+name: doan-fe
+
 x-logging: &bounded-logging
   driver: json-file
   options:
@@ -5,6 +7,24 @@ x-logging: &bounded-logging
     max-file: "5"
 
 services:
+  frontend:
+    image: heritage-vqa-frontend:local
+    build:
+      context: frontend
+      dockerfile: docker/Frontend.Dockerfile
+    logging: *bounded-logging
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+
   db:
     logging: *bounded-logging
     image: postgres:17-alpine
@@ -23,45 +43,59 @@ services:
 
   api:
     logging: *bounded-logging
-    build: .
+    build:
+      context: .
+      args:
+        HERITAGE_BUILD_REVISION: ${HERITAGE_BUILD_REVISION:-development}
     image: heritage-vqa-api:local
     env_file: .env
-    environment: &runtime
-      API_ENV: production
+    environment:
+      API_ENV: ${API_ENV:-development}
       API_MODEL_MODE: ${API_MODEL_MODE:-live}
-      API_EMBEDDED_WORKER: "false"
+      HERITAGE_CONFIG: ${HERITAGE_CONFIG:-config/hanoi-evidence.yaml}
+      API_EMBEDDED_WORKER: "true"
       API_DATA_DIR: /app/data
+      API_LOG_DIR: ${API_LOG_DIR:-/app/data/logs}
       DATABASE_URL: postgresql+psycopg://heritage:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/heritage
-      API_BOOTSTRAP_TOKEN: ${API_BOOTSTRAP_TOKEN:?Set a token with at least 32 characters}
-      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
-    ports:
-      - "127.0.0.1:8000:8000"
+      API_BOOTSTRAP_TOKEN: ${DOCKER_API_BOOTSTRAP_TOKEN:-}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000,http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}}
+      API_MAX_ACTIVE_PER_OWNER: ${API_MAX_ACTIVE_PER_OWNER:-1}
+      API_MAX_RUNS_PER_DAY: ${API_MAX_RUNS_PER_DAY:-3}
+      LANGSMITH_TRACING: ${DOCKER_LANGSMITH_TRACING:-false}
+      LANGSMITH_CAPTURE_CONTENT: ${DOCKER_LANGSMITH_CAPTURE_CONTENT:-false}
     volumes:
       - asset_data:/app/data
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
-      interval: 10s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
     restart: unless-stopped
 
-  worker:
-    logging: *bounded-logging
-    image: heritage-vqa-api:local
-    build: .
-    command: ["python", "-m", "api.worker"]
-    env_file: .env
-    environment: *runtime
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.13.5
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+    ports:
+      - "127.0.0.1:9090:9090"
     volumes:
-      - asset_data:/app/data
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./.secrets/operations_token:/run/secrets/operations_token:ro
+      - prometheus_data:/prometheus
+    logging: *bounded-logging
     depends_on:
-      db:
+      api:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
   postgres_data:
   asset_data:
+  prometheus_data:

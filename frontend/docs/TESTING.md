@@ -113,8 +113,8 @@ Open http://127.0.0.1:5173. The frontend must:
 
 - read capabilities and visibly identify backend demo output;
 - offer guest access and capability-gated real account registration/login;
-- keep account access/refresh credentials in tab memory and support explicit
-  refresh/logout without migrating Preview or guest data into an account;
+- restore an account session on same-tab reload, renew it automatically in an active tab, and support sign-out.
+  Account access tokens stay in memory and the refresh token uses `sessionStorage`;
 - refuse run-producing actions unless the model-mode gate permits them
   (the demo suites require model_mode=demo and disable live calls);
 - never switch to Preview fixtures after an HTTP error;
@@ -129,8 +129,9 @@ frontend transport and UI:
 Set-Location frontend
 $env:RUN_API_INTEGRATION = "1"
 $env:VITE_API_BASE_URL = "/api/v1"
+$env:BACKEND_PROXY_TARGET = "http://127.0.0.1:8001"
 npm run test:e2e
-Remove-Item Env:RUN_API_INTEGRATION
+Remove-Item Env:RUN_API_INTEGRATION, Env:BACKEND_PROXY_TARGET
 ~~~
 
 The API browser test creates and revokes its own guest session, selects a genuine
@@ -255,7 +256,7 @@ Open http://127.0.0.1:5173 and confirm the persistent banner:
 
 Preview checklist:
 
-1. Register, login, intended-route redirect, profile, and logout.
+1. Register, sign in, return home, reload the session, edit a profile, and sign out.
 2. Forgot/reset-password messages state that no email/account is real.
 3. Guest, user, and admin navigation.
 4. Direct access to protected/admin routes and 403 handling.

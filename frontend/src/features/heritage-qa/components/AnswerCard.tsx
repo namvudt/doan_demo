@@ -6,10 +6,12 @@ export function AnswerCard({
   title = "Câu trả lời",
   meta,
   answer,
+  draft = false,
 }: {
   title?: string;
   meta: ReactNode;
   answer: string;
+  draft?: boolean;
 }) {
   return (
     <section className="answer-card">
@@ -19,7 +21,11 @@ export function AnswerCard({
         </span>
         {meta}
       </div>
-      <Markdown>{answer}</Markdown>
+      {draft ? (
+        <p className="heritage-qa-live-draft">{answer}</p>
+      ) : (
+        <Markdown>{answer}</Markdown>
+      )}
     </section>
   );
 }

@@ -19,6 +19,11 @@ import { MapCanvas } from "../../ui/MapCanvas";
 import { ResilientImage } from "../../ui/ResilientImage";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
+import {
+  heritageRegion,
+  normalizeSearch,
+  regionLabels,
+} from "../heritage/heritageRegions";
 import { Badge, StatusCard } from "../../ui/Ui";
 import {
   coordinateLabel,
@@ -51,24 +56,26 @@ export function MapPage() {
   const query = params.get("q") || "";
   const province = params.get("province") || "";
   const category = params.get("category") || "";
+  const region = params.get("region") || "";
   const selectedId = params.get("selected") || undefined;
   const provinces = useMemo(
     () => [...new Set(records.map((item) => item.province))].sort(),
     [records],
   );
   const items = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("vi");
+    const normalized = normalizeSearch(query);
     return records.filter(
       (item) =>
         item.publicationStatus === "published" &&
         (!normalized ||
-          `${item.name} ${item.province} ${item.tags.join(" ")}`
-            .toLocaleLowerCase("vi")
-            .includes(normalized)) &&
+          normalizeSearch(
+            `${item.name} ${item.province} ${item.address} ${item.tags.join(" ")}`,
+          ).includes(normalized)) &&
         (!province || item.province === province) &&
+        (!region || heritageRegion(item.province) === region) &&
         (!category || item.category === category),
     );
-  }, [records, query, province, category]);
+  }, [records, query, province, category, region]);
   const located = useMemo(
     () => items.filter((item) => item.coordinates),
     [items],
@@ -86,27 +93,22 @@ export function MapPage() {
   );
   const selected = items.find((item) => item.id === selectedId) || items[0];
 
-  // Account for wrapped banners and browser text zoom without a fixed map height.
+  // Keep map controls in the viewport even when the header wraps at larger text sizes.
   useEffect(() => {
     const workspace = workspaceRef.current;
-    const shell = workspace?.closest(".app-main-shell");
-    if (!workspace || !shell) return;
-    const chrome = shell.querySelectorAll<HTMLElement>(
-      ":scope > .app-topbar, :scope > .preview-banner, :scope > .api-banner, :scope > .app-footer",
-    );
+    const header = workspace
+      ?.closest(".site-shell")
+      ?.querySelector(".site-header");
+    if (!workspace || !header) return;
     const measure = () => {
-      const height = Array.from(chrome).reduce(
-        (total, element) => total + element.getBoundingClientRect().height,
-        0,
-      );
       workspace.style.setProperty(
         "--map-shell-height",
-        `${Math.ceil(height)}px`,
+        `${Math.ceil(header.getBoundingClientRect().height)}px`,
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
-    chrome.forEach((element) => observer.observe(element));
+    observer.observe(header);
     return () => observer.disconnect();
   }, [app.mode, catalog.supported]);
 
@@ -190,12 +192,11 @@ export function MapPage() {
           }
           title={
             !app.capabilities && !app.capabilitiesError
-              ? "Đang kiểm tra catalog di sản…"
-              : "API chưa cung cấp catalog có tọa độ"
+              ? "Đang tải địa điểm…"
+              : "Chưa có địa điểm để hiển thị"
           }
         >
-          {app.capabilitiesError ||
-            "Chưa có dữ liệu bản đồ từ backend đã kết nối."}
+          <Link to="/di-san/di-tich">Xem danh mục di tích</Link>
         </StatusCard>
       </div>
     );
@@ -261,7 +262,6 @@ export function MapPage() {
         <div className="map-list-intro">
           <strong>Tìm điểm đến của bạn</strong>
           <span>Chọn địa điểm để xem vị trí và câu chuyện.</span>
-          {app.mode === "api" && <Badge tone="green">Dữ liệu backend</Badge>}
         </div>
         <label className="search-field">
           <Search size={17} />
@@ -299,9 +299,12 @@ export function MapPage() {
             </select>
           </label>
         </div>
-        {(query || province || category) && (
+        {(query || province || category || region) && (
           <div className="map-filter-actions">
-            <span>Đang lọc địa điểm</span>
+            <span>
+              {regionLabels[region as keyof typeof regionLabels] ||
+                "Đang lọc địa điểm"}
+            </span>
             <button
               type="button"
               onClick={() => setParams({}, { replace: true })}
@@ -343,7 +346,7 @@ export function MapPage() {
             </StatusCard>
           )}
           {catalog.loading && !records.length ? (
-            <StatusCard kind="loading" title="Đang tải địa điểm từ backend…" />
+            <StatusCard kind="loading" title="Đang tải địa điểm…" />
           ) : items.length ? (
             items.map((item, index) => (
               <button
@@ -450,14 +453,16 @@ export function MapPage() {
             </div>
             <div className="map-preview-actions">
               <Link
-                to={`/heritages/${selected.id}`}
+                to={`/di-san/di-tich/${encodeURIComponent(selected.slug)}`}
                 className="button secondary"
               >
                 Xem hồ sơ
               </Link>
               <Button
                 onClick={() =>
-                  navigate(`/chat?heritage=${encodeURIComponent(selected.id)}`)
+                  navigate(
+                    `/hoi-dap?heritage=${encodeURIComponent(selected.id)}`,
+                  )
                 }
               >
                 <MessageSquareText size={16} /> Hỏi trong Chat
@@ -470,14 +475,11 @@ export function MapPage() {
             >
               <p>{selected.introduction}</p>
               <div className="card-meta">
-                <Badge tone={selected.coordinates?.verified ? "green" : "gold"}>
+                <Badge
+                  tone={selected.coordinates?.verified ? "success" : "accent"}
+                >
                   {coordinateLabel(selected)}
                 </Badge>
-                <span>
-                  {app.mode === "api"
-                    ? "Dữ liệu backend"
-                    : "Dữ liệu UI Preview"}
-                </span>
               </div>
             </div>
           </article>

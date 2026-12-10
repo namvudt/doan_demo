@@ -61,6 +61,43 @@ def test_all_retries_count_toward_budget(monkeypatch):
     assert len(manager.calls) == 1
 
 
+def test_streaming_call_excludes_thoughts_and_clears_failed_attempt(monkeypatch):
+    from google.genai import types
+
+    manager = LLMManager(config=AppConfig(), credentials={})
+    published = []
+    requested = []
+
+    def stream(**kwargs):
+        requested.append(kwargs)
+        if len(requested) == 1:
+            yield types.GenerateContentResponse(
+                candidates=[
+                    types.Candidate(
+                        content=types.Content(
+                            parts=[types.Part(text="HIDDEN", thought=True), types.Part(text="OLD ")]
+                        )
+                    )
+                ]
+            )
+            raise TimeoutError()
+        yield types.GenerateContentResponse(
+            candidates=[
+                types.Candidate(
+                    content=types.Content(parts=[types.Part(text="NEW")]), finish_reason="STOP"
+                )
+            ]
+        )
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content_stream=stream))
+    monkeypatch.setattr(manager, "_client", lambda *args: client)
+    monkeypatch.setattr(manager, "_wait_for_retry", lambda *_: True)
+    text, meta = manager.call_llm("question", agent_role="aggregator", on_text=published.append)
+    assert text == "NEW"
+    assert published == ["OLD ", None, "NEW"]
+    assert [attempt["status"] for attempt in meta["attempts"]] == ["error", "success"]
+
+
 def test_stream_partial_failure_never_restarts(monkeypatch):
     def stream(**kwargs):
         yield SimpleNamespace(text="ANSWER ", usage_metadata=None)

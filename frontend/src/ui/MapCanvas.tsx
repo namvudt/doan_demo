@@ -383,8 +383,8 @@ export function MapCanvas({
           [coords.latitude, coords.longitude],
           {
             radius: 8,
-            color: "#f6e0a7",
-            fillColor: "#4b9c82",
+            color: "#fff5f3",
+            fillColor: "#a53d3a",
             fillOpacity: 1,
           },
         ).addTo(instance);
@@ -490,8 +490,8 @@ export function MapCanvas({
                   <circle cx="1" cy="1" r="1" fill="currentColor" />
                 </pattern>
                 <radialGradient id="atlas-glow">
-                  <stop stopColor="#44634d" stopOpacity=".55" />
-                  <stop offset="1" stopColor="#10251e" stopOpacity="0" />
+                  <stop stopColor="var(--site-rose)" stopOpacity=".55" />
+                  <stop offset="1" stopColor="var(--panel)" stopOpacity="0" />
                 </radialGradient>
               </defs>
               <rect width="900" height="500" fill="url(#atlas-glow)" />

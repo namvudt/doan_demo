@@ -21,7 +21,6 @@ export function HeritageQuestionForm({
   maxUploadBytes = 10 * 1_048_576,
   sourceControl,
   context,
-  notice,
   error,
   busy = false,
   disabled = false,
@@ -33,7 +32,6 @@ export function HeritageQuestionForm({
       <section className="site-qa-card">
         <div className="site-qa-card-heading">
           <h2>Ảnh di tích</h2>
-          {imageName && !attachmentError && <span>Đã chọn ảnh</span>}
         </div>
         <PhotoCard
           publicSite
@@ -53,7 +51,12 @@ export function HeritageQuestionForm({
             {attachmentError}
           </p>
         )}
-        {sourceControl && <div className="site-qa-source">{sourceControl}</div>}
+        {sourceControl && (
+          <details className="site-qa-source">
+            <summary>Ảnh mẫu</summary>
+            {sourceControl}
+          </details>
+        )}
         {context}
       </section>
       <section className="site-qa-card site-qa-question">
@@ -94,7 +97,6 @@ export function HeritageQuestionForm({
           </p>
         )}
         <div className="site-qa-submit">
-          {notice && <p>{notice}</p>}
           <Button
             type="submit"
             disabled={

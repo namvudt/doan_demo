@@ -1,5 +1,38 @@
 # Frontend deployment
 
+## Local Docker build
+
+Run these commands from the repository root with `POSTGRES_PASSWORD` and the
+model settings in `.env`. Compose starts the frontend, FastAPI with its embedded
+worker, and PostgreSQL as one project. Nginx serves React and proxies `/api/`,
+`/health/`, `/docs`, `/redoc`, and `/openapi.json` on the same origin.
+
+~~~powershell
+docker compose up -d --build --wait
+docker compose exec -T api python -m scripts.seed_catalog
+~~~
+
+Open [the live site](http://127.0.0.1:5173/) or [Swagger UI](http://127.0.0.1:5173/docs).
+For a photo question, open **Hỏi đáp**, choose a guest session or sign in, select
+an image, and confirm live model use in the form. To run the simulated workflow,
+set `API_MODEL_MODE=demo` and recreate the API in the same project. Both modes
+use the same PostgreSQL and asset volumes. The worker processes queued runs for
+the active mode.
+
+~~~powershell
+$env:API_MODEL_MODE = "demo"
+docker compose up -d --wait api
+~~~
+
+To run the integration suites against the compiled frontend, set
+`E2E_BASE_URL` to the corresponding site origin. Set
+`E2E_CAPTURE_SCREENSHOTS=1` and pass a distinct Playwright `--output` directory
+per suite to retain screenshots of passing cases. `RUN_LIVE_UI=1` runs the live
+workspace journey. Adding `LIVE_UI_SCREEN=public` selects the public photo and
+clarification journey. Each submits one root run. The workspace test can answer
+one clarification and the public test can answer up to two within the server
+limit. Set `API_MODEL_MODE=live` and recreate the API before running a live suite.
+
 ## Matching backend
 
 Frontend changes after baseline `6d614e3` require
@@ -15,8 +48,7 @@ local deployment and preserved-data checks.
 ## Development topology
 
 The default Vite development server is http://127.0.0.1:5173. Its proxy sends
-both /api and /health to the isolated backend demo at
-http://127.0.0.1:8001.
+`/api` and `/health` to the native Python API at http://127.0.0.1:8000 by default.
 
 Start the backend with a fresh database and asset directory by following
 [TESTING.md](TESTING.md). The supported launcher is:
@@ -33,6 +65,7 @@ Start the frontend:
 Set-Location frontend
 $env:VITE_FRONTEND_MODE = "api"
 $env:VITE_API_BASE_URL = "/api/v1"
+$env:BACKEND_PROXY_TARGET = "http://127.0.0.1:8001"
 npm run dev
 ~~~
 
@@ -118,10 +151,10 @@ If the frontend and API use different origins:
 - verify that Authorization is attached only to the configured API
   origin/prefix.
 
-Do not configure wildcard origins. Guest and account access use Bearer tokens;
-the frontend omits browser cookies. Account access/refresh credentials stay in
-tab memory. Reload requires login again, while account-owned server data
-remains available after login.
+Do not configure wildcard origins. The app sends Bearer tokens to the configured
+API origin and keeps account access tokens in memory. It uses `sessionStorage`
+for the guest token or account refresh token to recover the same-tab session
+on reload. Signing out removes the saved session.
 
 ## Session bootstrap
 

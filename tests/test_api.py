@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select, text, update
 from sqlalchemy.engine import make_url
 
+from api.demo import DemoManager
 from api.main import create_app
 from api.models import Run, WorkerHeartbeat
 from api.settings import Settings
@@ -461,6 +462,98 @@ def test_streamlit_http_frontend_runs_and_renders_sources(client, monkeypatch):
     assert app.session_state.result["parent_run_id"] == original_id
     assert app.session_state.result["run_kind"] == "review"
     assert len(app.session_state.result["calls"]) == 1
+
+
+def test_draft_events_are_live_and_require_explicit_opt_in(client, photo, monkeypatch):
+    first_piece = threading.Event()
+    finish = threading.Event()
+    original = DemoManager.call_llm
+
+    def paced_answer(self, *, agent_role=None, on_text=None, **kwargs):
+        if agent_role != "aggregator" or on_text is None:
+            return original(self, agent_role=agent_role, on_text=on_text, **kwargs)
+        _, meta = original(self, agent_role=agent_role, **kwargs)
+        on_text("Đoạn đầu. ")
+        first_piece.set()
+        assert finish.wait(5)
+        on_text("Đoạn tiếp theo.")
+        return "Đoạn đầu. Đoạn tiếp theo.", meta
+
+    monkeypatch.setattr(DemoManager, "call_llm", paced_answer)
+    auth = identity(client)
+    run_id = enqueue(client, auth, upload(client, auth, photo))
+    base = f"/api/v1/runs/{run_id}"
+    history_url = f"{base}/events/history"
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        job = executor.submit(Worker(client.app.state.runtime).process_one)
+        try:
+            assert first_piece.wait(5)
+            deadline = time.monotonic() + 3
+            delta = None
+            while time.monotonic() < deadline:
+                events = client.get(f"{history_url}?include_draft=true", headers=auth).json()[
+                    "items"
+                ]
+                delta = next((event for event in events if event["event"] == "draft.delta"), None)
+                if delta:
+                    break
+                time.sleep(0.01)
+            assert delta is not None
+            assert delta["data"]["payload"]["content"] == "Đoạn đầu. "
+            assert client.get(base, headers=auth).json()["execution_status"] == "running"
+            public_events = client.get(history_url, headers=auth).json()["items"]
+            hidden_delta = next(event for event in public_events if event["event"] == "draft.delta")
+            assert "content" not in hidden_delta["data"]["payload"]
+        finally:
+            finish.set()
+        assert job.result(timeout=5)
+
+    replay = client.get(f"{base}/events?include_draft=true&after={delta['sequence']}", headers=auth)
+    assert replay.headers["content-type"].startswith("text/event-stream")
+    chunks = [
+        json.loads(block.split("\ndata: ", 1)[1])["data"]["payload"]["content"]
+        for block in replay.text.split("\n\n")
+        if "\nevent: draft.delta\n" in block
+    ]
+    assert chunks == ["Đoạn tiếp theo."]
+    assert "event: run.succeeded" in replay.text
+    assert "DEMO" in client.get(f"{base}/result", headers=auth).json()["final_response"]
+
+
+def test_shared_database_admits_and_claims_work_per_model_mode(settings, photo):
+    live = settings.model_copy(
+        update={
+            "model_mode": "live",
+            "max_active_per_owner": 1,
+            "max_pending_runs": 1,
+            "max_runs_per_day": 1,
+        }
+    )
+    demo = live.model_copy(update={"model_mode": "demo"})
+
+    def fake_manager(config):
+        return FakeLLM(config=config)
+
+    with TestClient(create_app(live, manager_factory=fake_manager)) as client:
+        auth = identity(client)
+        asset_id = upload(client, auth, photo)
+        live_id = enqueue(client, auth, asset_id)
+
+    with TestClient(create_app(demo, manager_factory=fake_manager)) as client:
+        demo_id = enqueue(client, auth, asset_id)
+        worker = Worker(client.app.state.runtime)
+        run, _ = worker.claim()
+        assert run.id == demo_id
+        assert worker.claim() is None
+        assert (
+            client.get(f"/api/v1/runs/{live_id}", headers=auth).json()["execution_status"]
+            == "queued"
+        )
+
+    with TestClient(create_app(live, manager_factory=fake_manager)) as client:
+        run, _ = Worker(client.app.state.runtime).claim()
+        assert run.id == live_id
 
 
 def test_embedded_worker_processes_job_without_foreground_client(settings, photo):

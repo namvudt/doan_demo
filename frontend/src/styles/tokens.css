@@ -1,32 +1,28 @@
 :root {
-  font-family:
-    "Be Vietnam Pro",
-    "Segoe UI",
-    system-ui,
-    -apple-system,
-    sans-serif;
-  color: #e8eee9;
-  background: #0d1513;
-  font-synthesis: none;
+  color-scheme: light;
+  --site-red: #872625;
+  --site-red-hover: #691a19;
+  --site-surface: #fff0ef;
+  --site-rose: #f7d9d7;
+  --bg: var(--site-surface);
+  --panel: #fffdfc;
+  --panel-2: #fbebe8;
+  --panel-3: #f2d5d1;
+  --line: #e1c9c6;
+  --line-strong: #ba928c;
+  --text: #301d1c;
+  --muted: #6c514e;
+  --muted-2: #755956;
+  --error: #a31e2b;
+  --on-accent: #fff;
+  --site-header-height: 82px;
+  --site-content-width: 1120px;
+  --site-content-gutter: 24px;
+  --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--sans);
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: weight;
   line-height: 1.6;
   font-size: 14px;
-  --bg: #0d1513;
-  --sidebar: #0a1210;
-  --panel: #14201d;
-  --panel-2: #182722;
-  --panel-3: #1e2f29;
-  --line: #2a3a34;
-  --line-strong: #43564c;
-  --text: #e8eee9;
-  --muted: #95a69e;
-  --muted-2: #71867b;
-  --gold: #d0b77d;
-  --gold-strong: #edd49d;
-  --gold-ink: #241f14;
-  --green: #9dc6aa;
-  --red: #e4938b;
-  --blue: #9ebdd0;
-  --serif:
-    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-  color-scheme: dark;
 }

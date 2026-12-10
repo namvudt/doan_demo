@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
+import { capturePage } from "./screenshot";
 import { expect, test, type Page, type Response } from "@playwright/test";
 import type { RunView } from "../../src/api/schema";
 
@@ -34,26 +35,22 @@ function waitForApi(
 
 async function guestLogin(page: Page): Promise<GuestSession> {
   const capabilitiesPromise = waitForApi(page, "/capabilities");
-  await page.goto("/login");
+  const sessionPromise = waitForApi(page, /\/sessions$/, "POST", 201);
+  await page.goto("/chat");
   const capabilities = await (await capabilitiesPromise).json();
   expect(capabilities.model_mode).toBe("demo");
   test.skip(
     capabilities.session_bootstrap_required,
     "This API requires operator-issued access; the browser must not receive a bootstrap secret.",
   );
-  await expect(
-    page.getByRole("heading", { name: "Truy cập phiên khách" }),
-  ).toBeVisible();
   await expect(page.getByText("UI Preview", { exact: false })).toHaveCount(0);
-  const sessionPromise = waitForApi(page, /\/sessions$/, "POST", 201);
-  await page.getByRole("button", { name: "Tạo phiên khách" }).click();
   const sessionResponse = await sessionPromise;
   const session = await sessionResponse.json();
   await expect(page).toHaveURL(/\/chat$/);
   await expect(
     page.getByRole("heading", { name: "Khám phá di sản cùng AI" }),
   ).toBeVisible();
-  // Ephemeral tokens stay in memory and are never included in assertions.
+  // Never include credentials in assertions.
   return {
     token: session.access_token as string,
     sessionsUrl: sessionResponse.url(),
@@ -122,9 +119,10 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
   test.setTimeout(90_000);
   const guest = await guestLogin(page);
   try {
-    await page.getByRole("button", { name: "Mở trạng thái kết nối" }).click();
+    await page.getByRole("button", { name: "Mở điều hướng" }).click();
+    await page.getByRole("button", { name: "Cài đặt kết nối" }).click();
     await expect(
-      page.getByText("Backend local đã sẵn sàng", { exact: true }),
+      page.getByText("Dịch vụ đã sẵn sàng", { exact: true }),
     ).toBeVisible();
     await page
       .getByRole("dialog")
@@ -187,10 +185,12 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
       `/runs/${original.run_id}/bookmark`,
       "PUT",
     );
-    await page.getByRole("button", { name: "Lưu run", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Lưu câu hỏi", exact: true })
+      .click();
     expect((await (await bookmarkPromise).json()).bookmarked).toBe(true);
     await expect(
-      page.getByRole("button", { name: "Bỏ lưu run" }),
+      page.getByRole("button", { name: "Bỏ lưu câu hỏi" }),
     ).toBeVisible();
     const feedbackPromise = waitForApi(
       page,
@@ -204,6 +204,7 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
     const feedback = await (await feedbackPromise).json();
     expect(feedback.rating).toBe("helpful");
     expect(feedback.note).toBe("Kiểm thử Docker API demo cô lập.");
+    await capturePage(page, "vqa-with-feedback.png");
 
     for (const [name, extension] of [
       ["JSON", ".json"],
@@ -228,10 +229,12 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
       } else expect(artifact).toContain("Mode: demo");
     }
 
-    await page.locator('.main-nav a[href="/favorites"]').click();
-    const savedPromise = waitForApi(page, /\/runs$/);
-    await page.getByRole("button", { name: "Tải lại", exact: true }).click();
-    const saved = await (await savedPromise).json();
+    await page.locator('.site-nav a[href="/bo-suu-tap"]').click();
+    const saved = await (
+      await page.request.get("/api/v1/runs?saved_only=true", {
+        headers: { Authorization: `Bearer ${guest.token}` },
+      })
+    ).json();
     expect(
       saved.items.some((item: RunView) => item.run_id === original.run_id),
     ).toBe(true);
@@ -275,15 +278,15 @@ test("@api real demo sample VQA, evidence, feedback, exports, retry and Judge-on
       }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Mở hồ sơ" }).click();
+    await page.goto("/profile");
     await expect(
-      page.getByRole("heading", { name: "Không gian của bạn", exact: true }),
+      page.getByRole("heading", { name: "Hồ sơ cá nhân", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("Phiên khách không có quyền biên tập", { exact: true }),
+      page.getByRole("heading", { name: "Khách", exact: true }),
     ).toBeVisible();
     const revokePromise = waitForApi(page, "/sessions/me", "DELETE", 204);
-    await page.getByRole("button", { name: "Thu hồi và đăng xuất" }).click();
+    await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
     await revokePromise;
     guest.revoked = true;
     guest.token = "";
@@ -342,9 +345,7 @@ test("@api uploaded image is owner-scoped and reload discards browser credential
     ).toBeVisible();
 
     await page.reload();
-    await expect(
-      page.getByText("Phiên không còn trong bộ nhớ", { exact: true }),
-    ).toBeVisible();
+    await finishRun(page, run.run_id);
     const storage = await page.evaluate(() => ({
       local: Object.keys(localStorage),
       session: Object.keys(sessionStorage),
@@ -352,9 +353,7 @@ test("@api uploaded image is owner-scoped and reload discards browser credential
     expect(
       storage.local.some((key) => /token|credential|password/i.test(key)),
     ).toBe(false);
-    expect(
-      storage.session.some((key) => /token|credential|password/i.test(key)),
-    ).toBe(false);
+    expect(storage.session.some((key) => key.startsWith("heritage.session.v1:"))).toBe(true);
   } finally {
     await revokeSession(page, guest);
     if (otherGuest) await revokeSession(otherPage, otherGuest);

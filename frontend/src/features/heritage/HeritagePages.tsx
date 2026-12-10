@@ -1,4 +1,3 @@
-import { Breadcrumb } from "../../components/Breadcrumb";
 import { useMemo, useState } from "react";
 import {
   Link,
@@ -46,13 +45,9 @@ const categoryLabels: Record<string, string> = {
 
 function FavoriteButton({
   id,
-  text = false,
-  publicSite = false,
   collection = false,
 }: {
   id: string;
-  text?: boolean;
-  publicSite?: boolean;
   collection?: boolean;
 }) {
   const app = useApp();
@@ -70,12 +65,10 @@ function FavoriteButton({
     ? "Bỏ lưu"
     : saved
       ? "Đã yêu thích"
-      : publicSite
-        ? "Lưu yêu thích"
-        : "Yêu thích";
+      : "Lưu yêu thích";
   const toggle = async () => {
     if (isPreview ? !preview.isAuthenticated : !app.account) {
-      navigate(publicSite ? "/dang-nhap" : "/login", {
+      navigate("/dang-nhap", {
         state: { from: location.pathname + location.search },
       });
       return;
@@ -99,14 +92,13 @@ function FavoriteButton({
   return (
     <button
       type="button"
-      className={text ? "button ghost" : saved ? "favorite active" : "favorite"}
+      className="button ghost favorite-action"
       disabled={busy || app.heritageFavoritesLoading}
-      aria-label={text ? undefined : saved ? "Bỏ yêu thích" : "Thêm yêu thích"}
       aria-pressed={collection ? undefined : saved}
       onClick={() => void toggle()}
     >
       <Heart size={17} fill={saved ? "currentColor" : "none"} />
-      {text ? label : null}
+      {label}
     </button>
   );
 }
@@ -132,57 +124,35 @@ function HeritageImage({
 
 export function HeritageCard({
   item,
-  publicSite = false,
   collection = false,
 }: {
   item: HeritageDisplay;
-  publicSite?: boolean;
   collection?: boolean;
 }) {
-  const link = publicSite
-    ? `/di-san/di-tich/${encodeURIComponent(item.slug)}`
-    : `/heritages/${item.id}`;
+  const link = `/di-san/di-tich/${encodeURIComponent(item.slug)}`;
   const region = heritageRegion(item.province);
   return (
     <article className="heritage-card">
       <Link to={link} className="heritage-card-image">
         <HeritageImage item={item} />
-        {!publicSite && item.illustrative && (
-          <Badge tone="gold">Minh họa</Badge>
-        )}
       </Link>
       <div className="heritage-card-body">
         <div className="card-meta">
           <span>{categoryLabels[item.category] || item.category}</span>
-          {!publicSite && (
-            <>
-              <span>·</span>
-              <span>{item.province}</span>
-            </>
-          )}
         </div>
         <Link to={link}>
           <h2>{item.name}</h2>
         </Link>
-        {publicSite ? (
-          <p className="site-card-location">
-            <MapPin size={15} />
-            {item.province}
-            {region && ` · ${regionLabels[region]}`}
-          </p>
-        ) : (
-          <p>{item.introduction}</p>
-        )}
+        <p className="site-card-location">
+          <MapPin size={15} />
+          {item.province}
+          {region && ` · ${regionLabels[region]}`}
+        </p>
         <div className="card-actions">
           <Link to={link}>
-            {publicSite ? "Xem chi tiết" : "Xem hồ sơ"} <ArrowRight size={14} />
+            Xem chi tiết <ArrowRight size={14} />
           </Link>
-          <FavoriteButton
-            id={item.id}
-            text={publicSite}
-            publicSite={publicSite}
-            collection={collection}
-          />
+          <FavoriteButton id={item.id} collection={collection} />
         </div>
       </div>
     </article>
@@ -192,7 +162,6 @@ export function HeritageCard({
 export function HeritagesPage() {
   const app = useApp();
   const preview = usePreview();
-  const publicSite = useLocation().pathname.startsWith("/di-san");
   const catalog = useHeritageCatalog();
   const records = useMemo<HeritageDisplay[]>(
     () =>
@@ -234,140 +203,117 @@ export function HeritagesPage() {
   };
 
   return (
-    <div
-      className={`page-shell public-catalog${publicSite ? " site-heritage-search" : ""}`}
-    >
-      <Breadcrumb to="/" label="Trang chủ" current="Tìm kiếm di tích" />
-      <header className="page-heading library-heading">
-        <div>
-          <span className="eyebrow">DI SẢN VIỆT NAM</span>
-          <h1>Tìm kiếm di tích</h1>
-          <p>
-            Tra cứu các di tích lịch sử, văn hóa và kiến trúc trên khắp Việt
-            Nam.
-          </p>
-          {!publicSite && (
+    <div className="public-catalog site-heritage-search">
+      <header className="catalog-search-hero">
+        <div className="public-content catalog-search-heading">
+          <div>
+            <h1>Tìm kiếm di tích</h1>
+            <p>
+              Tra cứu các di tích lịch sử, văn hóa và kiến trúc trên khắp Việt
+              Nam.
+            </p>
             <Link
-              to={{
-                pathname: "/map",
-                search: params.toString() ? "?" + params.toString() : "",
-              }}
-              className="button secondary"
+              to={{ pathname: "/map", search: params.toString() }}
+              className="catalog-map-link"
             >
-              <MapPin size={16} /> Xem bản đồ
+              <MapPin size={16} aria-hidden /> Xem bản đồ
             </Link>
-          )}
+          </div>
+          <figure className="catalog-search-photo">
+            <img
+              src="/heritages/demo-thap-rua.jpg"
+              alt="Tháp Rùa trên hồ Hoàn Kiếm"
+              width="908"
+              height="560"
+            />
+            <figcaption>Tháp Rùa, Hà Nội</figcaption>
+          </figure>
         </div>
-        <figure className="catalog-cover">
-          <img
-            src="/heritages/demo-thap-rua.jpg"
-            alt="Tháp Rùa trên hồ Hoàn Kiếm"
-          />
-          <figcaption>Tháp Rùa, Hà Nội</figcaption>
-        </figure>
       </header>
 
-      {app.mode === "api" && !catalog.supported ? (
-        <section className="api-catalog-state">
-          <StatusCard
-            kind={
-              !app.capabilities && !app.capabilitiesError
-                ? "loading"
-                : "warning"
-            }
-            title={
-              !app.capabilities && !app.capabilitiesError
-                ? "Đang kiểm tra catalog di sản…"
-                : "Backend chưa cung cấp catalog di sản"
-            }
-          >
-            {app.capabilitiesError ||
-              "Bạn có thể dùng sample ảnh từ backend để bắt đầu hỏi đáp với AI."}
-          </StatusCard>
-          <div className="section-head">
-            <div>
-              <span className="eyebrow">SAMPLE ẢNH TỪ API</span>
-              <h2>Chọn ảnh để hỏi</h2>
-            </div>
-            <Button tone="secondary" onClick={app.refreshApiSamples}>
-              Tải lại
-            </Button>
-          </div>
-          {app.apiSamplesLoading ? (
-            <StatusCard kind="loading" title="Đang tải danh sách sample…" />
-          ) : app.apiSamplesError ? (
-            <StatusCard kind="error" title="Không tải được sample">
-              {app.apiSamplesError}
-            </StatusCard>
-          ) : app.apiSamples.length ? (
-            <div className="sample-grid">
-              {app.apiSamples.map((sample) => (
-                <article className="sample-card" key={sample.sample_id}>
-                  <div className="sample-icon">
-                    <Landmark size={22} />
-                  </div>
-                  <div>
-                    <strong>{sample.title}</strong>
-                    <small>ID: {sample.sample_id}</small>
-                  </div>
-                  <Link
-                    to={`/chat?sample=${encodeURIComponent(sample.sample_id)}`}
-                    className="button secondary compact"
-                  >
-                    Dùng sample
-                  </Link>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="Backend chưa cung cấp sample"
-              icon={<ImageOff size={27} />}
+      <div className="public-content catalog-search-results">
+        {app.mode === "api" && !catalog.supported ? (
+          <section className="api-catalog-state">
+            <StatusCard
+              kind={
+                !app.capabilities && !app.capabilitiesError
+                  ? "loading"
+                  : "warning"
+              }
+              title={
+                !app.capabilities && !app.capabilitiesError
+                  ? "Đang tải danh mục di sản…"
+                  : "Danh mục di sản chưa khả dụng"
+              }
             >
-              Bạn vẫn có thể tải ảnh của mình trong trang Hỏi đáp.
-            </EmptyState>
-          )}
-        </section>
-      ) : (
-        <>
-          {app.mode === "api" && !publicSite && (
+              Bạn có thể chọn một ảnh mẫu để hỏi về di tích.
+            </StatusCard>
             <div className="section-head">
-              <Badge tone="green">Dữ liệu backend</Badge>
-              <Button
-                tone="ghost"
-                disabled={catalog.loading}
-                onClick={catalog.refresh}
-              >
-                Tải lại dữ liệu
+              <div>
+                <h2>Chọn ảnh để hỏi</h2>
+              </div>
+              <Button tone="secondary" onClick={app.refreshApiSamples}>
+                Tải lại
               </Button>
             </div>
-          )}
-          {catalog.error && (
-            <StatusCard kind="error" title="Không tải được catalog di sản">
-              {catalog.error}{" "}
-              {publicSite && (
+            {app.apiSamplesLoading ? (
+              <StatusCard kind="loading" title="Đang tải ảnh mẫu…" />
+            ) : app.apiSamplesError ? (
+              <StatusCard kind="error" title="Không tải được ảnh mẫu">
+                Vui lòng thử lại.
+              </StatusCard>
+            ) : app.apiSamples.length ? (
+              <div className="sample-grid">
+                {app.apiSamples.map((sample) => (
+                  <article className="sample-card" key={sample.sample_id}>
+                    <div className="sample-icon">
+                      <Landmark size={22} />
+                    </div>
+                    <div>
+                      <strong>{sample.title}</strong>
+                    </div>
+                    <Link
+                      to={`/hoi-dap?sample=${encodeURIComponent(sample.sample_id)}`}
+                      className="button secondary compact"
+                    >
+                      Dùng ảnh này
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="Chưa có ảnh mẫu"
+                icon={<ImageOff size={27} />}
+              >
+                Bạn vẫn có thể tải ảnh của mình trong trang Hỏi đáp.
+              </EmptyState>
+            )}
+          </section>
+        ) : (
+          <>
+            {catalog.error && (
+              <StatusCard kind="error" title="Không tải được danh mục di sản">
                 <Button tone="secondary" onClick={catalog.refresh}>
                   Thử lại
                 </Button>
-              )}
-            </StatusCard>
-          )}
-          {app.mode === "api" && catalog.hasMore && (
-            <StatusCard
-              kind="warning"
-              title={`Đang hiển thị ${records.length}/${catalog.total} hồ sơ`}
-            >
-              Bộ lọc áp dụng trên các hồ sơ đã tải.{" "}
-              <Button
-                tone="secondary"
-                disabled={catalog.loading}
-                onClick={catalog.loadMore}
+              </StatusCard>
+            )}
+            {app.mode === "api" && catalog.hasMore && (
+              <StatusCard
+                kind="warning"
+                title={`Đang hiển thị ${records.length}/${catalog.total} hồ sơ`}
               >
-                Tải thêm hồ sơ
-              </Button>
-            </StatusCard>
-          )}
-          {publicSite ? (
+                Bộ lọc áp dụng trên các hồ sơ đã tải.{" "}
+                <Button
+                  tone="secondary"
+                  disabled={catalog.loading}
+                  onClick={catalog.loadMore}
+                >
+                  Tải thêm hồ sơ
+                </Button>
+              </StatusCard>
+            )}
             <CatalogFilters
               query={query}
               placeholder="Tên di tích hoặc địa danh"
@@ -381,6 +327,13 @@ export function HeritagesPage() {
                   value: region,
                 },
                 {
+                  name: "province",
+                  label: "Địa phương",
+                  all: "Tất cả địa phương",
+                  options: provinces.map((name) => [name, name] as const),
+                  value: province,
+                },
+                {
                   name: "category",
                   label: "Loại di tích",
                   all: "Tất cả loại di tích",
@@ -389,86 +342,32 @@ export function HeritagesPage() {
                 },
               ]}
             />
-          ) : (
-            <form
-              className="filter-bar"
-              aria-label="Bộ lọc di sản"
-              onSubmit={(event) => {
-                event.preventDefault();
-                update("q", query.trim());
-              }}
-            >
-              <label className="search-field">
-                <Search size={18} />
-                <span className="sr-only">Tìm di sản</span>
-                <input
-                  value={query}
-                  onChange={(e) => update("q", e.target.value)}
-                  placeholder="Tìm theo tên, địa phương, từ khóa…"
-                />
-              </label>
-              <Button type="submit">Tìm kiếm</Button>
-              <label>
-                <span className="sr-only">Địa phương</span>
-                <select
-                  value={province}
-                  onChange={(e) => update("province", e.target.value)}
-                >
-                  <option value="">Tất cả địa phương</option>
-                  {provinces.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="sr-only">Loại hình</span>
-                <select
-                  value={category}
-                  onChange={(e) => update("category", e.target.value)}
-                >
-                  <option value="">Tất cả loại hình</option>
-                  {Object.entries(categoryLabels).map(([value, label]) => (
-                    <option value={value} key={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </form>
-          )}
-          <div className="catalog-results-heading">
-            <h2>Kết quả tìm kiếm</h2>
-            <span className="result-count">
-              {filtered.length} {publicSite ? "di tích" : "hồ sơ"}
-              {app.mode === "preview"
-                ? " minh họa"
-                : publicSite
-                  ? ""
-                  : " từ backend"}
-            </span>
-          </div>
-          {catalog.loading && !records.length ? (
-            <StatusCard kind="loading" title="Đang tải hồ sơ di sản…" />
-          ) : filtered.length ? (
-            <section className="heritage-grid">
-              {filtered.map((item) => (
-                <HeritageCard
-                  item={item}
-                  publicSite={publicSite}
-                  key={item.id}
-                />
-              ))}
-            </section>
-          ) : !catalog.error ? (
-            <EmptyState
-              title="Không có kết quả phù hợp"
-              icon={<Search size={27} />}
-            >
-              Thử bỏ bớt bộ lọc hoặc dùng từ khóa khác.
-            </EmptyState>
-          ) : null}
-        </>
-      )}
+            <div className="catalog-results-heading">
+              <h2>Kết quả tìm kiếm</h2>
+              <span className="result-count">
+                {filtered.length} di tích
+                {app.mode === "preview" ? " minh họa" : ""}
+              </span>
+            </div>
+            {catalog.loading && !records.length ? (
+              <StatusCard kind="loading" title="Đang tải hồ sơ di sản…" />
+            ) : filtered.length ? (
+              <section className="heritage-grid">
+                {filtered.map((item) => (
+                  <HeritageCard item={item} key={item.id} />
+                ))}
+              </section>
+            ) : !catalog.error ? (
+              <EmptyState
+                title="Không có kết quả phù hợp"
+                icon={<Search size={27} />}
+              >
+                Thử bỏ bớt bộ lọc hoặc dùng từ khóa khác.
+              </EmptyState>
+            ) : null}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -477,13 +376,9 @@ export function HeritageDetailPage() {
   const app = useApp();
   const preview = usePreview();
   const { heritageId, slug } = useParams();
-  const publicSite = Boolean(slug);
-  const catalogPath = publicSite ? "/di-san/di-tich" : "/heritages";
+  const catalogPath = "/di-san/di-tich";
   const navigate = useNavigate();
-  const catalog = useHeritageRecord(
-    slug || heritageId,
-    publicSite ? "slug" : "id",
-  );
+  const catalog = useHeritageRecord(slug || heritageId, slug ? "slug" : "id");
   if (app.mode === "api" && !catalog.supported) {
     return (
       <div className="page-shell narrow-page">
@@ -493,11 +388,11 @@ export function HeritageDetailPage() {
           }
           title={
             !app.capabilities && !app.capabilitiesError
-              ? "Đang kiểm tra catalog di sản…"
-              : "Backend chưa cung cấp catalog di sản"
+              ? "Đang tải danh mục di sản…"
+              : "Danh mục di sản chưa khả dụng"
           }
         >
-          {app.capabilitiesError} <Link to={catalogPath}>Về thư viện</Link>.
+          <Link to={catalogPath}>Về thư viện</Link>
         </StatusCard>
       </div>
     );
@@ -512,7 +407,6 @@ export function HeritageDetailPage() {
     return (
       <div className="page-shell narrow-page">
         <StatusCard kind="error" title="Không tải được hồ sơ di sản">
-          {catalog.error}{" "}
           <Button tone="secondary" onClick={catalog.refresh}>
             Thử lại
           </Button>{" "}
@@ -524,7 +418,7 @@ export function HeritageDetailPage() {
     app.mode === "api"
       ? catalog.record && toHeritageDisplay(catalog.record)
       : preview.heritages.find((heritage) =>
-          publicSite ? heritage.slug === slug : heritage.id === heritageId,
+          slug ? heritage.slug === slug : heritage.id === heritageId,
         );
   if (!item)
     return (
@@ -545,7 +439,7 @@ export function HeritageDetailPage() {
           item.sourceIds.includes(source.id),
         );
   return (
-    <div className="detail-page page-shell">
+    <div className="detail-page public-content">
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link to={catalogPath}>Di sản</Link>
         <span>/</span>
@@ -554,19 +448,13 @@ export function HeritageDetailPage() {
       <header className="detail-hero">
         <div className="detail-image">
           <HeritageImage item={item} detail />
-          <span className="image-caption">
-            {app.mode === "preview"
-              ? "Ảnh minh họa trong UI Preview"
-              : "Ảnh từ backend"}
-            {item.media[0] && !item.media[0].verified
-              ? " · chưa xác minh tư liệu"
-              : ""}
-          </span>
+          {item.media[0] && !item.media[0].verified && (
+            <span className="image-caption">Tư liệu chưa xác minh</span>
+          )}
         </div>
         <div className="detail-intro">
           <div className="detail-badges">
-            {app.mode === "api" && <Badge tone="green">Dữ liệu backend</Badge>}
-            {item.illustrative && <Badge tone="gold">Dữ liệu minh họa</Badge>}
+            {item.illustrative && <Badge tone="accent">Dữ liệu minh họa</Badge>}
             <Badge>{categoryLabels[item.category] || item.category}</Badge>
           </div>
           <h1>{item.name}</h1>
@@ -592,9 +480,7 @@ export function HeritageDetailPage() {
           <div className="detail-actions">
             <Button
               onClick={() =>
-                navigate(
-                  `${publicSite ? "/hoi-dap" : "/chat"}?heritage=${encodeURIComponent(item.id)}`,
-                )
+                navigate(`/hoi-dap?heritage=${encodeURIComponent(item.id)}`)
               }
             >
               <MessageSquareText size={16} /> Hỏi về di sản
@@ -609,7 +495,7 @@ export function HeritageDetailPage() {
                 <MapPin size={16} /> Mở trên bản đồ
               </Button>
             )}
-            <FavoriteButton id={item.id} text publicSite={publicSite} />
+            <FavoriteButton id={item.id} />
           </div>
         </div>
       </header>
@@ -657,7 +543,7 @@ export function HeritageDetailPage() {
                   <MapPin size={15} /> {item.coordinates.latitude.toFixed(5)},{" "}
                   {item.coordinates.longitude.toFixed(5)}
                 </p>
-                <Badge tone={item.coordinates.verified ? "green" : "gold"}>
+                <Badge tone={item.coordinates.verified ? "success" : "accent"}>
                   {coordinateLabel(item)}
                 </Badge>
                 <small>{item.coordinates.verificationNote}</small>

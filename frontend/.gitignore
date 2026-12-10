@@ -6,6 +6,9 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 
+# Generated acceptance reports and test captures.
+/artifacts/acceptance/
+
 # Earlier diagnostic captures; final delivery screenshots remain tracked.
 artifacts/screenshots/catalog-images-checked.png
 artifacts/screenshots/heritages-desktop.png

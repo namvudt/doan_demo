@@ -28,13 +28,17 @@ const liveIntegration =
   !evidenceIntegration &&
   !catalogIntegration &&
   process.env.RUN_LIVE_UI === "1";
+const publicLive = liveIntegration && process.env.LIVE_UI_SCREEN === "public";
 const usesBackend =
   productIntegration ||
   evidenceIntegration ||
   catalogIntegration ||
   apiIntegration ||
   liveIntegration;
-const testOrigin = "http://127.0.0.1:5174";
+const deployedOrigin = usesBackend && process.env.E2E_BASE_URL;
+const devPort = Number(process.env.E2E_DEV_PORT || 5174);
+const testOrigin = deployedOrigin || `http://127.0.0.1:${devPort}`;
+const captureEvidence = process.env.E2E_CAPTURE_SCREENSHOTS === "1";
 
 function browserExecutable() {
   const explicitPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?.trim();
@@ -99,13 +103,15 @@ function browserExecutable() {
 export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: productIntegration
-    ? "**/product-api.spec.ts"
+    ? ["**/product-api.spec.ts", "**/public-site.spec.ts"]
     : evidenceIntegration
       ? "**/evidence-api.spec.ts"
       : catalogIntegration
         ? "**/catalog-api.spec.ts"
         : liveIntegration
-          ? "**/ai-live-ui.spec.ts"
+          ? publicLive
+            ? "**/public-live.spec.ts"
+            : "**/ai-live-ui.spec.ts"
           : apiIntegration
             ? "**/api-live.spec.ts"
             : chatUi
@@ -127,9 +133,9 @@ export default defineConfig({
   use: {
     baseURL: testOrigin,
     headless: true,
-    trace: liveIntegration ? "off" : "retain-on-failure",
+    trace: usesBackend || captureEvidence ? "off" : "retain-on-failure",
     video: "off",
-    screenshot: "only-on-failure",
+    screenshot: captureEvidence ? "on" : "only-on-failure",
     locale: "vi-VN",
     timezoneId: "Asia/Ho_Chi_Minh",
     serviceWorkers: "block",
@@ -166,24 +172,26 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: {
-    command: "npm run dev -- --port 5174 --strictPort",
-    url: testOrigin,
-    reuseExistingServer: false,
-    timeout: 60000,
-    env: {
-      VITE_FRONTEND_MODE: usesBackend ? "api" : "preview",
-      VITE_API_BASE_URL: usesBackend
-        ? process.env.VITE_API_BASE_URL || "/api/v1"
-        : "/api/v1",
-      VITE_ALLOW_LIVE_MODEL_CALLS: liveIntegration ? "true" : "false",
-      VITE_MAP_PROVIDER: mapboxUi ? "mapbox" : "custom",
-      VITE_MAPBOX_ACCESS_TOKEN: mapboxUi ? "pk.fixture" : "",
-      BACKEND_PROXY_TARGET: liveIntegration
-        ? "http://127.0.0.1:8002"
-        : "http://127.0.0.1:8001",
-      // Successful tiles are fulfilled locally by the isolated UI suites.
-      VITE_MAP_TILE_URL: isolatedUi ? "https://tiles.test/{z}/{x}/{y}.png" : "",
-    },
-  },
+  webServer: deployedOrigin
+    ? undefined
+    : {
+        command: `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${devPort} --strictPort`,
+        url: testOrigin,
+        reuseExistingServer: false,
+        timeout: 60000,
+        env: {
+          VITE_FRONTEND_MODE: usesBackend ? "api" : "preview",
+          VITE_API_BASE_URL: usesBackend
+            ? process.env.VITE_API_BASE_URL || "/api/v1"
+            : "/api/v1",
+          VITE_ALLOW_LIVE_MODEL_CALLS: liveIntegration ? "true" : "false",
+          VITE_MAP_PROVIDER: mapboxUi ? "mapbox" : "custom",
+          VITE_MAPBOX_ACCESS_TOKEN: mapboxUi ? "pk.fixture" : "",
+          BACKEND_PROXY_TARGET: process.env.BACKEND_PROXY_TARGET || "http://127.0.0.1:5173",
+          // Successful tiles are fulfilled locally by the isolated UI suites.
+          VITE_MAP_TILE_URL: isolatedUi
+            ? "https://tiles.test/{z}/{x}/{y}.png"
+            : "",
+        },
+      },
 });

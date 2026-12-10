@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { capturePage } from "./screenshot";
 
 test.skip(
   process.env.RUN_CATALOG_API !== "1",
@@ -7,6 +8,7 @@ test.skip(
 
 type HeritageRecord = {
   heritage_id: string;
+  slug: string;
   name: string;
   province: string;
   content_status: string;
@@ -72,8 +74,8 @@ test("persisted API catalog, detail media and map share the same heritage identi
   );
   await expect(page.locator(".preview-banner")).toHaveCount(0);
   await expect(
-    page.getByText("Dữ liệu backend", { exact: true }).first(),
-  ).toBeVisible();
+    page.getByText("Dữ liệu backend", { exact: true }),
+  ).toHaveCount(0);
   const catalogImages = page.locator(".heritage-card img");
   await expect(catalogImages).toHaveCount(catalog.items.length);
   for (let index = 0; index < catalog.items.length; index += 1) {
@@ -95,12 +97,9 @@ test("persisted API catalog, detail media and map share the same heritage identi
       .toBeGreaterThanOrEqual(0.9);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: "artifacts/screenshots/catalog-api/catalog-desktop.png",
-    fullPage: true,
-  });
+  await capturePage(page, "catalog-desktop.png", "catalog-api");
   await page
-    .getByRole("textbox", { name: "Tìm di sản", exact: true })
+    .getByRole("searchbox", { name: "Tên di tích hoặc địa danh", exact: true })
     .fill("Văn Miếu");
   await expect(page.locator(".heritage-card")).toHaveCount(1);
   await page
@@ -108,7 +107,7 @@ test("persisted API catalog, detail media and map share the same heritage identi
     .click();
   await expect
     .poll(() => new URL(page.url()).pathname)
-    .toBe(`/heritages/${selected!.heritage_id}`);
+    .toBe(`/di-san/di-tich/${selected!.slug}`);
   await expect(
     page.getByRole("heading", { name: selected!.name, level: 1 }),
   ).toBeVisible();
@@ -147,10 +146,7 @@ test("persisted API catalog, detail media and map share the same heritage identi
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("offline-map")).toBeVisible();
   await expect(page.locator(".preview-banner")).toHaveCount(0);
-  await page.screenshot({
-    path: "artifacts/screenshots/catalog-api/map-selected-desktop.png",
-    fullPage: true,
-  });
+  await capturePage(page, "map-selected-desktop.png", "catalog-api");
   expect(catalogReads.length).toBeGreaterThanOrEqual(3);
   expect(errors).toEqual([]);
 });
@@ -177,7 +173,7 @@ test("API catalog filtering and reload use persisted records without Preview sto
   await expect(page.locator(".preview-banner")).toHaveCount(0);
 
   await page
-    .getByRole("textbox", { name: "Tìm di sản", exact: true })
+    .getByRole("searchbox", { name: "Tên di tích hoặc địa danh", exact: true })
     .fill("không có di tích thử nghiệm xyz");
   await expect(page.locator(".heritage-card")).toHaveCount(0);
   await expect(
@@ -212,16 +208,6 @@ test("a catalog photo enters the guest composer without submitting an AI run", a
 
   try {
     await page.goto(`/heritages/${selected!.heritage_id}`);
-    await page
-      .getByRole("button", { name: "Hỏi về di sản", exact: true })
-      .click();
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get("heritage"))
-      .toBe(selected!.heritage_id);
-    await page
-      .locator("main")
-      .getByRole("link", { name: "Truy cập phiên khách", exact: true })
-      .click();
     const sessionResponse = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/v1/sessions" &&
@@ -236,19 +222,17 @@ test("a catalog photo enters the guest composer without submitting an AI run", a
         response.status() === 201,
     );
     await page
-      .getByRole("button", { name: "Tạo phiên khách", exact: true })
+      .getByRole("button", { name: "Hỏi về di sản", exact: true })
       .click();
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("heritage"))
+      .toBe(selected!.heritage_id);
     const response = await sessionResponse;
     token = ((await response.json()) as { access_token: string }).access_token;
     sessionsUrl = response.url();
     await imageImported;
-    await expect(
-      page.getByText("Đã chọn ảnh từ hồ sơ di sản", { exact: true }),
-    ).toBeVisible();
-    await expect(page.locator(".ai-attachment-select")).toContainText(
-      selected!.name,
-    );
-    const attachment = page.locator(".ai-attachment-preview img");
+    await expect(page.locator(".site-qa-photo-actions")).toContainText(selected!.name);
+    const attachment = page.locator(".site-qa-photo img");
     await expect(attachment).toBeVisible();
     await expect
       .poll(() =>
@@ -256,9 +240,9 @@ test("a catalog photo enters the guest composer without submitting an AI run", a
       )
       .toBeGreaterThan(0);
     await page
-      .getByRole("button", { name: "Bỏ ảnh đã chọn", exact: true })
+      .getByRole("button", { name: "Xóa ảnh đã chọn", exact: true })
       .click();
-    await expect(page.locator(".ai-attachment-preview")).toHaveCount(0);
+    await expect(page.locator(".site-qa-photo")).toHaveCount(0);
     expect(runsCreated).toEqual([]);
     const runs = await page.request.get("/api/v1/runs", {
       headers: { Authorization: `Bearer ${token}` },

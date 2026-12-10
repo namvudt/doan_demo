@@ -16,6 +16,7 @@ export type PreviewRun = {
   answer: string;
   heritageId?: string;
   imageName?: string;
+  followUps?: Array<{ question: string; answer: string }>;
   createdAt: string;
   status: "reviewed" | "insufficient_evidence";
   stages: Array<{

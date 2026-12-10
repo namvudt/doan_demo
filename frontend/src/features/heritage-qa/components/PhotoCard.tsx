@@ -1,12 +1,5 @@
 import { useId, useRef, useState, type DragEvent } from "react";
-import {
-  ArrowUpRight,
-  FileImage,
-  ImagePlus,
-  LoaderCircle,
-  Upload,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, ImagePlus, LoaderCircle, X } from "lucide-react";
 import { ResilientImage } from "../../../ui/ResilientImage";
 
 const imageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -157,43 +150,37 @@ export function PhotoCard({
               {imageBusy ? "Đang chuẩn bị ảnh…" : "Chưa chọn ảnh di tích"}
             </div>
           )}
-          {imageName && (
-            <div className="site-qa-file">
-              <span>
-                <FileImage size={20} />
-              </span>
-              <strong>{imageName}</strong>
-              {onRemoveImage && (
-                <button
-                  type="button"
-                  aria-label="Bỏ ảnh đã chọn"
-                  disabled={busy}
-                  onClick={() => {
-                    selection.current += 1;
-                    setAttachmentError("");
-                    onRemoveImage();
-                  }}
-                >
-                  <X size={19} />
-                </button>
-              )}
-            </div>
-          )}
-          <div className="site-qa-dropzone">
-            <Upload size={24} />
-            <div>
-              <strong>Kéo và thả ảnh vào đây</strong>
-              <small id={imageHintId}>{imageHint}</small>
-            </div>
+          <div className="site-qa-photo-actions">
+            <small id={imageHintId} title={imageName}>
+              {imageName || imageHint}
+            </small>
             <button
+              ref={pickerButton}
               className="button secondary"
               type="button"
               aria-controls={inputId}
               disabled={busy}
               onClick={() => fileInput.current?.click()}
             >
-              {imageUrl ? "Đổi ảnh" : "Chọn ảnh"}
+              {hasAttachment ? "Đổi ảnh" : "Chọn ảnh"}
             </button>
+            {hasAttachment && onRemoveImage && (
+              <button
+                type="button"
+                className="button secondary"
+                aria-label="Xóa ảnh đã chọn"
+                disabled={busy}
+                onClick={() => {
+                  selection.current += 1;
+                  setAttachmentError("");
+                  onRemoveImage();
+                  pickerButton.current?.focus();
+                }}
+              >
+                <X size={16} aria-hidden />
+                Xóa
+              </button>
+            )}
           </div>
         </>
       ) : (

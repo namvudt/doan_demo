@@ -12,8 +12,8 @@
   margin: 0;
 }
 .recognition-result {
-  background: var(--surface-raised, #1b2d24);
-  border: 1px solid var(--border, #31483b);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
   padding: 18px;
   border-radius: 12px;
 }
@@ -28,12 +28,12 @@
 .evidence-claims article,
 .evidence-registry article {
   padding: 14px;
-  border: 1px solid var(--border, #31483b);
+  border: 1px solid var(--line);
   border-radius: 10px;
   overflow-wrap: anywhere;
 }
 .evidence-registry {
-  border-top: 1px solid var(--border, #31483b);
+  border-top: 1px solid var(--line);
   padding-top: 14px;
 }
 .evidence-registry summary {
@@ -60,7 +60,7 @@
   margin-top: 12px;
 }
 .clarification-panel {
-  border: 1px solid var(--gold, #cbb47a);
+  border: 1px solid var(--site-red);
 }
 .clarification-panel form {
   display: grid;
@@ -72,7 +72,7 @@
   resize: vertical;
 }
 .clarification-panel small {
-  color: var(--text-muted, #9cac9f);
+  color: var(--muted);
   line-height: 1.6;
 }
 @media (max-width: 760px) {

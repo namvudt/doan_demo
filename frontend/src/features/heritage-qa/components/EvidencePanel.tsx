@@ -73,7 +73,7 @@ export function EvidencePanel({ result }: { result: ResultView }) {
           <span className="eyebrow">ĐỐI CHIẾU CÂU TRẢ LỜI</span>
           <h2>Nhận diện và bằng chứng</h2>
         </div>
-        <Badge tone="gold">Đánh giá tự động</Badge>
+        <Badge tone="accent">Đánh giá tự động</Badge>
       </div>
       {recognition && <RecognitionResult recognition={recognition} />}
       {result.location_hint && (
@@ -116,7 +116,7 @@ export function EvidencePanel({ result }: { result: ResultView }) {
         <div className="evidence-claims" data-testid="evidence-claims">
           {claims.map((claim) => (
             <article key={claim.claim_id}>
-              <Badge tone={claim.verdict === "supported" ? "green" : "gold"}>
+              <Badge tone={claim.verdict === "supported" ? "success" : "accent"}>
                 {verdictLabels[claim.verdict]}
               </Badge>
               <p>{claim.text}</p>
@@ -179,7 +179,7 @@ export function EvidencePanel({ result }: { result: ResultView }) {
         ))}
         {!evidence.length && (
           <p className="muted">
-            Chưa có bằng chứng được backend đăng ký cho câu trả lời này.
+            Chưa có bằng chứng cho câu trả lời này.
           </p>
         )}
       </details>

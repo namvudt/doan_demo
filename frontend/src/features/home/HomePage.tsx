@@ -72,7 +72,7 @@ export function HomePage() {
   return (
     <div className="public-home">
       <section className="home-hero">
-        <div>
+        <div className="public-content">
           <h1>Âm Sắc Việt</h1>
           <p>
             Khám phá di tích, nhạc cụ dân tộc và những câu chuyện lưu giữ bản

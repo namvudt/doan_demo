@@ -12,7 +12,7 @@ const options = Object.fromEntries(
     return [value.slice(2, separator), value.slice(separator + 1)];
   }),
 );
-const origin = new URL(options.origin || "http://127.0.0.1:5175");
+const origin = new URL(options.origin || "http://127.0.0.1:5178");
 if (!["127.0.0.1", "localhost"].includes(origin.hostname))
   throw new Error("This diagnostic only runs against a local preview server.");
 const cpuRate = Number(options.cpu || 4);

@@ -75,7 +75,7 @@ export function ConversationHistory({
             <Sparkles size={18} />
           </span>
           <strong>Hỏi đáp di sản</strong>
-          <Badge tone="gold">{modeLabel}</Badge>
+          <Badge tone="accent">{modeLabel}</Badge>
         </div>
         <div className="chat-toolbar-actions">
           <button

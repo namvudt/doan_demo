@@ -11,7 +11,7 @@ REST, currently integrated React flows, Preview fixtures and future work.
 | /login | Isolated fixture identity | Guest token flow or real account password login |
 | /register | Simulated registration | Real POST /accounts; server grants user only |
 | /forgot-password, /reset-password | Clearly simulated | Email/reset-token endpoints remain unavailable |
-| /profile | Fixture profile | Guest metadata or account profile/name and explicit session refresh |
+| /profile | Fixture profile with name editing | Guest access or account profile with join date, activity counts, name editing, password changes and sign-out |
 | /chat | Shared Preview state | Guest/account-owned runs and real conversation selection, opt-in memory |
 | /chat/runs/:runId | Own fixture runs | Owner-protected result/evidence/crop/clarification |
 | /heritages and detail | Fixture catalog | Published DB catalog/media/context |

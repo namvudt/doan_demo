@@ -34,13 +34,15 @@ worker, Docker và frontend: [API server](docs/api-server.md).
 
 Postman: import [Collection](postman/heritage-vqa.postman_collection.json) và
 [Demo environment](postman/heritage-vqa-demo.postman_environment.json), rồi chọn
-môi trường trong Postman. Bộ 33 API tự lưu token, asset/run ID và hỗ trợ SSE.
+môi trường trong Postman. Bộ **81 operations / 84 requests** hỗ trợ tài khoản,
+hội thoại, biên tập nguồn/media, recovery và SSE. Các thao tác ghi/model/xóa
+mặc định tắt, cần bật cờ tương ứng.
 [Hướng dẫn Postman](docs/postman.md) · [Thử từng API bằng Swagger](docs/api-swagger-walkthrough.md).
 
-## Deploy Docker trên cổng 8000
+## Chạy frontend, API và PostgreSQL bằng Docker
 
 Yêu cầu Docker Desktop đang chạy với Linux containers và Docker Compose. Chạy các
-lệnh PowerShell từ thư mục `doan_demo`, nơi chứa `compose.yaml`. Khi dùng Docker,
+lệnh PowerShell từ thư mục gốc chứa `compose.yaml`. Khi dùng Docker,
 không cần cài Python hoặc uv trên máy host.
 
 Nếu chưa có `.env`, tạo từ mẫu:
@@ -52,12 +54,13 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 Điền cấu hình provider/model và các biến sau trong `.env` trước lần deploy đầu:
 
 - `POSTGRES_PASSWORD`: mật khẩu ngẫu nhiên dạng hex để dùng trong URL kết nối.
-- `API_BOOTSTRAP_TOKEN`: token ngẫu nhiên ít nhất 32 ký tự để cấp session.
 - `API_MODEL_MODE=live`: dùng model thật; đặt `demo` để thử workflow với dữ liệu mô phỏng.
+- `FRONTEND_PORT`: cổng truy cập ứng dụng, mặc định `5173`.
 
-Giữ nguyên credential đã có khi deploy lại; không commit `.env` vào Git. Compose
-cấu hình production với PostgreSQL, API và worker riêng; dữ liệu database và ảnh
-được lưu trong Docker volumes.
+Giữ nguyên credential khi chạy lại và lưu `.env` ngoài Git. Stack `doan-fe` có
+ba container gồm frontend Nginx, FastAPI chạy worker tích hợp, và PostgreSQL.
+Nginx chuyển tiếp API trên cùng cổng với giao diện. Hai volume `postgres_data`
+và `asset_data` giữ database và ảnh khi thay container.
 
 ```powershell
 # Kiểm tra cấu hình, build image và chạy các dịch vụ
@@ -66,28 +69,31 @@ docker compose up -d --build --wait
 
 # Kiểm tra container và database/worker readiness
 docker compose ps
-Invoke-RestMethod http://127.0.0.1:8000/health/ready
+Invoke-RestMethod http://127.0.0.1:5173/health/ready
 ```
 
+Mở [ứng dụng](http://127.0.0.1:5173/) hoặc [Swagger](http://127.0.0.1:5173/docs).
 Readiness thành công trả `status=ready`, `database=true` và `worker=true`.
-Swagger: <http://127.0.0.1:8000/docs>. Trong Swagger, nhập `API_BOOTSTRAP_TOKEN`
-qua **Authorize** cho header `X-Bootstrap-Token` để tạo session; sau đó dùng
-`access_token` của session trong **HTTPBearer**. Health check không gọi model;
-tạo run ở chế độ `live` có thể phát sinh phí.
+Health check chỉ kiểm tra hạ tầng. Tạo run ở chế độ `live` có thể phát sinh phí.
+
+Để nạp danh mục mẫu vào database mới, chạy
+`docker compose exec -T api python -m scripts.seed_catalog`.
 
 ### Cloudflare Tunnel
 
-API được publish tại `127.0.0.1:8000`. Với `cloudflared` chạy trực tiếp trên Windows
-cùng máy Docker Desktop, thêm route cho hostname muốn dùng trong Cloudflare Tunnel
-và đặt Service URL là `http://127.0.0.1:8000` (HTTP). Sau khi lưu route, mở
+Khi công bố qua tunnel, đặt `API_ENV=production` và cấu hình
+`DOCKER_API_BOOTSTRAP_TOKEN` ngẫu nhiên, dài ít nhất 32 ký tự trong `.env`.
+Swagger dùng token này cho header `X-Bootstrap-Token` khi cấp session.
+Với `cloudflared` trên cùng máy Docker Desktop, đặt Service URL của hostname
+là `http://127.0.0.1:5173`. Sau khi lưu route, mở
 `https://<hostname>/docs` hoặc kiểm tra `https://<hostname>/health/ready`.
 Tunnel kết nối thành công vẫn cần route này để chuyển request đến API.
 
 ### Vận hành và cập nhật
 
 ```powershell
-# Xem log API và worker; Ctrl+C để thoát xem, server vẫn chạy
-docker compose logs -f api worker
+# Xem cả log API và worker tích hợp
+docker compose logs -f api
 
 # Deploy lại sau khi cập nhật code hoặc .env
 docker compose up -d --build --wait
@@ -102,6 +108,11 @@ khi chủ động muốn xóa cả dữ liệu database và ảnh trong volumes.
 Chi tiết PostgreSQL, worker, SSE và tích hợp frontend: [API server](docs/api-server.md).
 
 ## Workflow và cấu hình
+
+Profile mới tập trung độ chính xác và trải nghiệm: [hanoi-evidence](docs/accuracy-profile.md).
+Có nhận định kèm bằng chứng/vùng ảnh, OCR có giới hạn, câu trả lời một phần và hỏi bổ sung
+qua API/Streamlit. Thử riêng: `uv run --locked python -m scripts.serve_api --demo --profile hanoi-evidence --port 8001`.
+Luồng mặc định được giữ để so sánh; chỉ bật profile mới cho production sau đánh giá pilot.
 
 Kiểm tra đầu vào → điều phối → Visual/Knowledge song song → tổng hợp → đánh giá.
 Giao diện có báo cáo trung gian, nguồn trích dẫn, lịch sử phiên và export.
@@ -148,7 +159,26 @@ Git. `.env`, dữ liệu người dùng, log, báo cáo chạy thử, virtualenv
 tạm được Git/Docker bỏ qua. Dependency gốc ở `pyproject.toml`; `uv.lock` dùng cho
 uv/CI, `requirements.txt` dùng cho pip/Docker.
 
-Giới hạn hiện tại: chưa có account/OIDC, catalog du lịch, claim-level verifier,
-corpus RAG được tuyển chọn hoặc resume node bền vững. Search dùng Wikipedia;
-maps URL là liên kết tìm kiếm, không phải tọa độ đã xác minh. Baseline so sánh
-chỉ phục vụ mô tả đầu ra/thời gian, chưa có gold dataset để kết luận accuracy.
+Catalog di sản được lưu trong DB và dùng chung cho danh sách/chi tiết/bản đồ;
+xem [triển khai catalog](docs/CATALOG_DATABASE.md). Dữ liệu seed và tọa độ vẫn
+là minh họa, không tự trở thành tư liệu đã kiểm chứng.
+
+Backend hiện có tài khoản email/password, refresh rotation, user/editor/admin,
+hội thoại/lượt chat, memory có giới hạn và yêu thích di tích. REST biên tập hỗ
+trợ nguồn có phiên bản draft/reviewed/published, ảnh catalog, entity binding và
+audit; giao diện CMS web đầy đủ vẫn chưa được triển khai. Cache retrieval dùng
+chung giữa các tiến trình, có giới hạn/TTL và thay đổi revision khi nguồn thay
+đổi. API lưu các node đã hoàn tất để replay sau mất worker với kiểm tra lease,
+input/build/config/source và ngân sách; không khôi phục giữa một lời gọi model.
+
+API dùng Swagger **1.2.0**, tiền tố `/api/v1`, evidence result schema **2** và
+migration head `0009_runtime_state`. Contract chi tiết ở
+[API integration](frontend/docs/API_INTEGRATION.md), phạm vi còn thiếu ở
+[capabilities còn lại](frontend/docs/MISSING_BACKEND_CAPABILITIES.md).
+
+Giới hạn còn lại: password reset qua email/OIDC/email verification, CMS web,
+vector index nếu quy mô cần, streaming từng token và geocoding/routing. Corpus
+và bộ gold thực tế vẫn cần người duyệt; quote/evidence ID hợp lệ và test phần
+mềm không tự chứng minh độ đúng lịch sử. Maps URL trong kết quả AI là liên kết
+tìm kiếm, không phải tọa độ đã xác minh. Công cụ đánh giá không lấy verdict của
+model làm ground truth.

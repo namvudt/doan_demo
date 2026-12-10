@@ -6,19 +6,31 @@ export function AuthLayout({
   description,
   children,
   footer,
+  className,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
   footer?: ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="auth-card" aria-labelledby="auth-title">
+    <section
+      className={className ? `auth-card ${className}` : "auth-card"}
+      aria-labelledby="auth-title"
+    >
       <h1 id="auth-title">{title}</h1>
-      <p className="auth-description">
-        <strong>{eyebrow}</strong> · {description}
-      </p>
+      {description && (
+        <p className="auth-description">
+          {eyebrow && (
+            <>
+              <strong>{eyebrow}</strong> ·{" "}
+            </>
+          )}
+          {description}
+        </p>
+      )}
       {children}
       {footer && <div className="auth-footer">{footer}</div>}
     </section>

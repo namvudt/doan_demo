@@ -1,9 +1,14 @@
 # Backend API và Swagger UI
 
 Backend dùng FastAPI, gọi cùng `RunService`/LangGraph của Streamlit và CLI.
-Swagger có 33 HTTP operations, chia theo Health, Sessions, Configuration, Assets,
-Runs, Events, Results, Feedback và Operations. OpenAPI có schema, Bearer Authorize, multipart
-upload và ví dụ để thử nhanh.
+Swagger có 43 HTTP operations, gồm catalog di tích, ảnh và các nhóm Health,
+Sessions, Configuration, Assets, Runs, Events, Results, Feedback và Operations.
+OpenAPI có schema, Bearer Authorize, multipart upload và ví dụ để thử nhanh.
+
+Bản tích hợp evidence/catalog có `info.version=1.1.0`; tiền tố API vẫn là
+`/api/v1`. `result_schema_version=2` biểu thị kết quả bằng chứng, không phải đổi
+URL API. Header `X-Backend-Build` cho biết mã build đang phục vụ request khi môi
+trường triển khai đặt `HERITAGE_BUILD_REVISION`; header này được phép đọc qua CORS.
 
 Hướng dẫn thao tác chi tiết từng endpoint và cách đọc response:
 [api-swagger-walkthrough.md](api-swagger-walkthrough.md).
@@ -203,6 +208,10 @@ SSE có heartbeat, kiểm tra lại hạn token và `X-Accel-Buffering: no`. Ng�
 không hủy job. Sự kiện cuối trỏ đến result thay vì lặp lại toàn bộ dữ liệu nội bộ.
 
 Backend ẩn draft trên events/steps mặc định; cần `include_draft=true` để lấy.
+Khi kết nối `/events?include_draft=true`, nối `data.payload.content` của các sự
+kiện `draft.delta` theo thứ tự `sequence`. Xóa phần nháp đang hiển thị khi nhận
+`draft.reset` hoặc khi bước `aggregate` bắt đầu lại. Widget web hiển thị nháp
+khi tổng hợp và thay bằng kết quả từ `/result` sau bước kiểm chứng.
 Result mặc định không trả config đầy đủ, expert reports, prompt hoặc credential.
 Nguồn đã lấy vẫn có qua `/sources` khi model lỗi hoặc run bị gián đoạn.
 Token/chi phí thiếu dữ liệu được giữ là unknown, không tự tạo số liệu.
@@ -246,17 +255,17 @@ hoặc hết hạn cũng ngăn chạy tiếp. Giới hạn mặc định: ba act
 
 ## PostgreSQL và Docker
 
-Điền `POSTGRES_PASSWORD` và `API_BOOTSTRAP_TOKEN` ít nhất 32 ký tự trong `.env`.
+Điền `POSTGRES_PASSWORD` trong `.env`.
 Dùng mật khẩu ngẫu nhiên dạng hex để thuận tiện nhúng trong URL kết nối Compose.
 Giữ `API_MODEL_MODE=demo` nếu đang kiểm tra hạ tầng mà chưa muốn gọi model thật.
 
 ```powershell
-docker compose up --build -d
+docker compose up -d --build --wait
 ```
 
-Compose chạy PostgreSQL 17, API và worker riêng, dùng chung volume ảnh. Schema
-được Alembic migrate khi startup. API bind `127.0.0.1:8000`; publish qua reverse
-proxy HTTPS. Ví dụ SSE proxy: [nginx.conf.example](../deploy/nginx.conf.example).
+Compose chạy PostgreSQL 17, FastAPI với worker tích hợp và frontend Nginx. Alembic
+migrate schema khi API khởi động. Truy cập giao diện và API qua cổng `5173` của
+Nginx, bao gồm [Swagger](http://127.0.0.1:5173/docs).
 
 Chạy không Docker: đặt `DATABASE_URL=postgresql+psycopg://...`,
 `API_EMBEDDED_WORKER=false` và khởi động worker ở terminal khác:
@@ -268,8 +277,9 @@ uv run --locked python -m api.worker
 Migration thủ công: `uv run --locked alembic upgrade head`.
 Backup cả database và volume ảnh. Kho ảnh hiện là filesystem dùng chung; khi
 scale nhiều máy cần thay adapter bằng object storage/shared storage.
-Production bắt buộc PostgreSQL và bootstrap secret; CORS chỉ cho các origin
-trong `API_CORS_ORIGINS`. Key Gemini/LangSmith giữ trong environment server.
+Production yêu cầu PostgreSQL và bootstrap token ít nhất 32 ký tự. Đặt token
+trong `DOCKER_API_BOOTSTRAP_TOKEN` với Compose hoặc `API_BOOTSTRAP_TOKEN` khi
+chạy Python trực tiếp. Cấu hình `API_CORS_ORIGINS` cho origin cần truy cập chéo.
 
 ## Kiểm thử
 

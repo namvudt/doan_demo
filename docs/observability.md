@@ -180,7 +180,7 @@ Compose chính giới hạn Docker logs **10 MB × 5 files/container**. Có th�
 API và worker chung, giữ JSON trong field `log` của Docker:
 
 ```powershell
-docker compose logs --no-log-prefix --since 30m api worker
+docker compose logs --no-log-prefix --since 30m api
 ```
 
 File rotation local cũng giới hạn kích thước và số backup **trên từng PID**;
@@ -189,13 +189,13 @@ ngày. Production nên dùng stdout + rotation Docker; nếu bật file local l�
 cần chính sách dọn file PID cũ theo môi trường lưu trữ. Không tự xóa run/events/
 attempts trong DB vì đây là dữ liệu đánh giá đồ án.
 
-Overlay [compose.monitoring.yaml](../compose.monitoring.yaml) thêm Prometheus,
+Profile `monitoring` trong [compose.yaml](../compose.yaml) bật Prometheus,
 giữ dữ liệu tối đa 15 ngày hoặc giới hạn 2 GB. Đã pin image LTS. Chuẩn bị file
 `.secrets/operations_token` chỉ chứa đúng token đã cấu hình trong `.env` (không
 thêm dấu ngoặc hoặc `Bearer`). Thư mục này bị Git và Docker build bỏ qua.
 
 ```powershell
-docker compose -f compose.yaml -f compose.monitoring.yaml up -d --build
+docker compose --profile monitoring up -d --wait
 ```
 
 Mở <http://127.0.0.1:9090>, kiểm tra Targets → `heritage-api` UP, sau đó xem

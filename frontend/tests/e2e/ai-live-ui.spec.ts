@@ -1,4 +1,5 @@
 import { expect, test, type Response } from "@playwright/test";
+import { isExecutionSettled } from "../../src/api/contracts";
 import type {
   MetricsView,
   PreflightView,
@@ -12,10 +13,6 @@ test.skip(
 );
 test.use({ trace: "off", video: "off" });
 
-const consentLabel =
-  "Tôi đồng ý gọi AI thật trong phiên này và chấp nhận chi phí phát sinh.";
-const terminalStates = new Set(["succeeded", "failed", "cancelled"]);
-
 function label(value: unknown): string | null {
   if (typeof value !== "string") return null;
   // Only identifiers/classifications, never freeform provider messages or bodies.
@@ -25,11 +22,12 @@ function label(value: unknown): string | null {
 test("@ai-live one consented UI workflow calls the configured live model", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(210_000);
+  test.setTimeout(540_000);
   const report: Record<string, unknown> = {
     started_at: new Date().toISOString(),
     test_origin: testInfo.project.use.baseURL,
-    intended_runs: 1,
+    intended_root_runs: 1,
+    clarification_runs: 0,
     retry_review_actions: 0,
     model_mode: null,
     outcome: "not_started",
@@ -107,39 +105,49 @@ test("@ai-live one consented UI workflow calls the configured live model", async
       capabilities.session_bootstrap_required,
       "Use an isolated local server without a browser bootstrap secret",
     ).toBe(false);
-    await expect(
-      page.getByRole("heading", { name: "Truy cập phiên khách" }),
-    ).toBeVisible();
-
+    const email = process.env.LIVE_TEST_EMAIL;
+    const password = process.env.LIVE_TEST_PASSWORD;
+    const useAccount = Boolean(email && password);
+    if (useAccount) {
+      await page.getByLabel("Email", { exact: true }).fill(email!);
+      await page
+        .getByLabel("Mật khẩu", { exact: true })
+        .fill(password!);
+    }
+    const sessionPath = useAccount
+      ? "/api/v1/auth/sessions"
+      : "/api/v1/sessions";
     const sessionPromise = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        new URL(response.url()).pathname.endsWith("/sessions"),
+        new URL(response.url()).pathname === sessionPath,
     );
-    await page
-      .getByRole("button", { name: "Tạo phiên khách", exact: true })
-      .click();
+    if (useAccount)
+      await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    else await page.goto("/chat");
     const sessionResponse = await sessionPromise;
-    expect(sessionResponse.status()).toBe(201);
-    const session = await sessionResponse.json();
-    token = session.access_token;
-    sessionsUrl = sessionResponse.url();
+    expect(sessionResponse.status()).toBe(useAccount ? 200 : 201);
+    token = (await sessionResponse.json()).access_token;
+    sessionsUrl = new URL("/api/v1/sessions", sessionResponse.url()).href;
+    if (useAccount) {
+      await expect(page).toHaveURL(/:\d+\/$/);
+      await page.evaluate(() => {
+        window.history.pushState(null, "", "/chat");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+    }
     await expect(page).toHaveURL(/\/chat$/);
     const createButton = page.getByRole("button", {
       name: "Gửi câu hỏi",
       exact: true,
     });
-    await expect(
-      createButton,
-      "A live workflow must be disabled before session consent",
-    ).toBeDisabled();
     const sample = page.getByLabel("Ảnh mẫu từ hệ thống");
     await expect(sample.locator('option[value="chua_mot_cot"]')).toBeAttached();
     await sample.selectOption("chua_mot_cot");
     await page
       .getByRole("textbox", { name: "Câu hỏi", exact: true })
       .fill(
-        "Trong phạm vi di sản kiến trúc Việt Nam, hãy mô tả ngắn gọn các chi tiết kiến trúc quan sát trực tiếp trong ảnh này; nêu rõ điểm chưa chắc chắn, không suy đoán lịch sử khi thiếu nguồn.",
+        "Mái của công trình trong ảnh có hình dạng như thế nào? Hãy mô tả chi tiết quan sát được.",
       );
 
     const preflightPromise = page.waitForResponse(
@@ -177,7 +185,6 @@ test("@ai-live one consented UI workflow calls the configured live model", async
       "Live metadata preflight failed; inspect the sanitized test attachment",
     ).toBe(true);
     expect(createRequests).toBe(0);
-    await page.getByLabel(consentLabel, { exact: true }).check();
     await expect(createButton).toBeEnabled();
 
     const createPromise = page.waitForResponse(
@@ -204,12 +211,80 @@ test("@ai-live one consented UI workflow calls the configured live model", async
     expect(runSnapshot!.model_mode).toBe("live");
     await expect(page).toHaveURL(new RegExp(`/chat/runs/${runId}$`));
 
-    await expect
-      .poll(() => terminalStates.has(runSnapshot?.execution_status || ""), {
-        timeout: 160_000,
-        message: "Waiting for the one live workflow to reach a terminal state",
-      })
-      .toBe(true);
+    const waitForWorker = () =>
+      expect
+        .poll(
+          () => runSnapshot && isExecutionSettled(runSnapshot.execution_status),
+          {
+            timeout: 215_000,
+            message:
+              "Waiting for the live worker to finish or request more information",
+          },
+        )
+        .toBe(true);
+    await waitForWorker();
+    if (runSnapshot!.execution_status === "awaiting_input") {
+      const parent = runId;
+      const panel = page.getByTestId("clarification-panel");
+      await expect(panel).toBeVisible();
+      await page.screenshot({
+        path: testInfo.outputPath("live-clarification.png"),
+        fullPage: true,
+      });
+      const roof = await page
+        .getByAltText("Ảnh đầu vào của run")
+        .evaluate(async (node) => {
+          const photo = node as HTMLImageElement;
+          await photo.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(photo.naturalWidth * 0.56);
+          canvas.height = Math.round(photo.naturalHeight * 0.47);
+          canvas
+            .getContext("2d")!
+            .drawImage(
+              photo,
+              Math.round(photo.naturalWidth * 0.26),
+              Math.round(photo.naturalHeight * 0.1),
+              canvas.width,
+              canvas.height,
+              0,
+              0,
+              canvas.width,
+              canvas.height,
+            );
+          return canvas.toDataURL("image/jpeg", 0.94).split(",")[1];
+        });
+      await panel.getByLabel("Ảnh bổ sung (tùy chọn)").setInputFiles({
+        name: "mai-cong-trinh.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.from(roof, "base64"),
+      });
+      await panel
+        .getByLabel("Thông tin bổ sung")
+        .fill(
+          "Tôi chọn ảnh mẫu Chùa Một Cột. Tôi muốn hỏi về mái của công trình trong phần ảnh cắt gần hơn.",
+        );
+      const continuation = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname === `/api/v1/runs/${parent}/clarification`,
+      );
+      await panel
+        .getByRole("button", { name: "Gửi thông tin bổ sung" })
+        .click();
+      const accepted = await continuation;
+      expect(accepted.status()).toBe(202);
+      runSnapshot = (await accepted.json()) as RunView;
+      expect(runSnapshot.parent_run_id).toBe(parent);
+      expect(runSnapshot.run_kind).toBe("clarification");
+      runResult = undefined;
+      runMetrics = undefined;
+      runId = runSnapshot.run_id;
+      report.clarification_runs = 1;
+      report.continuation_id = runId;
+      await expect(page).toHaveURL(new RegExp(`/chat/runs/${runId}$`));
+      await waitForWorker();
+    }
     report.execution_status = runSnapshot?.execution_status;
     report.error_type = label(runSnapshot?.error_type);
     // Metrics remain inspectable even if generation failed. The browser transport
@@ -273,6 +348,19 @@ test("@ai-live one consented UI workflow calls the configured live model", async
       path: screenshot,
       contentType: "image/png",
     });
+    await page
+      .getByRole("button", { name: "Lưu câu hỏi", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Bỏ lưu câu hỏi", exact: true }),
+    ).toBeVisible();
+    await page
+      .locator(".site-nav")
+      .getByRole("link", { name: "Mục đã lưu" })
+      .click();
+    await expect(
+      page.locator(`.saved-list a[href="/chat/runs/${runId}"]`),
+    ).toBeVisible();
     report.outcome = "passed";
   } finally {
     report.created_runs = createRequests;

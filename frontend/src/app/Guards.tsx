@@ -1,11 +1,14 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useApp } from "./AppContext";
 import { usePreview } from "../preview/PreviewProvider";
+import { StatusCard } from "../ui/Ui";
 
 export function RequireIdentity() {
   const app = useApp();
   const preview = usePreview();
   const location = useLocation();
+  if (app.mode === "api" && app.restoringIdentity)
+    return <StatusCard kind="loading" title="Đang mở hồ sơ…" />;
   const allowed =
     app.mode === "preview" ? preview.isAuthenticated : Boolean(app.apiSession);
   return allowed ? (

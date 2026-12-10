@@ -22,6 +22,7 @@ export function useWorkflowEvents(
           await api.streamRunEvents(runId, {
             signal: controller.signal,
             after: cursor,
+            include_draft: true,
             onEvent: (event) => {
               if (event.sequence <= cursor) return;
               cursor = event.sequence;

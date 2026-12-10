@@ -25,17 +25,12 @@ export function ConnectionDialog({
       >
         <div className="dialog-head">
           <div>
-            <span className="eyebrow">MÔI TRƯỜNG FRONTEND</span>
-            <h2 id="mode-title">Chọn nguồn dữ liệu</h2>
+            <h2 id="mode-title">Cài đặt kết nối</h2>
           </div>
           <button className="icon-button" aria-label="Đóng" onClick={onClose}>
             <X size={19} />
           </button>
         </div>
-        <p>
-          Hai chế độ được cách ly. Lỗi API không bao giờ tự chuyển sang dữ liệu
-          mô phỏng.
-        </p>
         <div className="mode-options">
           <button
             className={app.mode === "preview" ? "selected" : ""}
@@ -43,8 +38,7 @@ export function ConnectionDialog({
           >
             <Sparkles size={21} />
             <span>
-              <strong>UI Preview</strong>
-              <small>Luồng tài khoản, catalog, bản đồ và admin mô phỏng.</small>
+              <strong>Chế độ minh họa</strong>
             </span>
           </button>
           <button
@@ -53,10 +47,7 @@ export function ConnectionDialog({
           >
             <ShieldCheck size={21} />
             <span>
-              <strong>API Integration</strong>
-              <small>
-                Phiên khách và VQA theo backend thật; không fallback.
-              </small>
+              <strong>Chế độ trực tuyến</strong>
             </span>
           </button>
         </div>
