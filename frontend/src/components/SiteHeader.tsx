@@ -8,6 +8,7 @@ const navigation = [
   ["/", "Trang chủ"],
   ["/gioi-thieu", "Giới thiệu"],
   ["/di-san/di-tich", "Di sản"],
+  ["/map", "Bản đồ"],
   ["/hoi-dap", "Hỏi đáp"],
   ["/tro-choi", "Trò chơi"],
 ] as const;
@@ -161,9 +162,6 @@ export function SiteHeader({ onOpenSettings }: { onOpenSettings: () => void }) {
                   {label}
                 </NavLink>
               ))}
-              <NavLink to="/map" onClick={() => setOpenAt("")}>
-                Bản đồ
-              </NavLink>
               <NavLink
                 to="/bo-suu-tap"
                 className={({ isActive }) =>

@@ -16,10 +16,10 @@ providers:
 roles:
   coordinator: {provider: gemini}
   visual: {provider: gemini, max_output_tokens: 4096}
-  knowledge: {provider: gemini}
+  knowledge: {provider: gemini, max_output_tokens: 4096}
   generation: {provider: gemini}
-  aggregator: {provider: gemini}
-  judge: {provider: gemini}
+  aggregator: {provider: gemini, max_output_tokens: 4096}
+  judge: {provider: gemini, max_output_tokens: 4096}
 # Cross-provider fallback is opt-in. Benchmarks always disable it.
 fallback_providers: []
 budget:
