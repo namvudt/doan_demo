@@ -1,6 +1,6 @@
 # PHỤ LỤC F. HƯỚNG DẪN TÁI LẬP THỰC NGHIỆM TRÊN VIETTRAVEL VÀ OWLVIZ
 
-Phụ lục này hướng dẫn chạy lại hai bộ thực nghiệm đã trình bày trong luận văn: VietTravelVQA (1.893 mẫu kiểm thử) và OWLViz (248 mẫu). Toàn bộ mã nguồn đánh giá nằm trong một kho duy nhất, `doan_demo`, tại commit `0d21a2f8221abbf4bbfc1e3287ad35b652f7f791` (nhánh `eval/owlviz-transfer-analysis`). Riêng dữ liệu và bộ chấm gốc của OWLViz lấy từ kho `VizInspector`.
+Phụ lục này hướng dẫn chạy lại hai bộ thực nghiệm đã trình bày trong luận văn: VietTravelVQA (1.893 mẫu kiểm thử) và OWLViz (248 mẫu). Toàn bộ mã nguồn đánh giá nằm trong một kho duy nhất, `doan_demo`, tại commit `0d21a2f8221abbf4bbfc1e3287ad35b652f7f791` (nhánh `eval/owlviz-transfer-analysis`). Riêng dữ liệu và bộ chấm gốc của OWLViz không nằm trong kho này; cách có được chúng nêu ở Mục F.2.
 
 Mọi lệnh chạy từ thư mục gốc của kho `doan_demo`, dưới dạng `uv run --locked python -m scripts.<tên_tệp>`.
 
@@ -63,7 +63,9 @@ Các biến môi trường dùng khi gọi mô hình thật (điền trong `.env
 - `GEMINI_API_KEY`, hoặc Vertex AI với `GEMINI_USE_VERTEX=true`, `VERTEX_PROJECT`, `VERTEX_LOCATION`, `VERTEX_CREDENTIALS_PATH` (mặc định `.secrets/vertex-sa.json`).
 - Bước chấm Semantic Match (`scripts/llm_semantic_eval.py`) luôn dùng Vertex AI và đọc tệp service account ở `VERTEX_CREDENTIALS_PATH`.
 
-Yêu cầu riêng cho OWLViz: kho `VizInspector` (`https://github.com/HoangLayor/VizInspector.git`, commit `ed11a7e`) phải nằm cùng cấp với `doan_demo`, tức `../VizInspector/`, và có `data/data_to_submit.csv`, `data/owlviz_manifest.json`, `data/images/` cùng `scripts/scorer.py`. Thư mục `data/` của OWLViz không nằm trong Git, nên cần lấy từ gói dữ liệu đi kèm luận văn. [CẦN BỔ SUNG: đường dẫn gói dữ liệu và kết quả]
+**Dữ liệu OWLViz không công khai.** Bộ OWLViz không được phát hành mở; muốn có bộ dữ liệu (câu hỏi, đáp án chuẩn và ảnh) cần gửi yêu cầu cho nhóm tác giả: Nguyen, T., Nguyen, D., Nguyen, H., Luong, T., Dernoncourt, F., Hoang, L. D., & Lai, V. D. (2026). OWLViz: An Open-World Benchmark for Visual Question Answering. Proceedings of AAMAS 2026, Paphos, Cyprus. Mã chấm `scripts/scorer.py` và dữ liệu trong thực nghiệm này lấy từ gói `VizInspector` do nhóm tác giả cung cấp. Vì lý do trên, phụ lục chỉ nêu số liệu tổng hợp và mã định danh mẫu (ví dụ `owlviz_189`), không trích câu hỏi, đáp án chuẩn hay ảnh của bộ OWLViz.
+
+Sau khi được cấp dữ liệu, đặt gói này vào thư mục `../VizInspector/`, cùng cấp với `doan_demo`, sao cho có `data/data_to_submit.csv`, `data/owlviz_manifest.json`, `data/images/` và `scripts/scorer.py`. Riêng VietTravelVQA là bộ dữ liệu công khai, được tải tự động ở revision đã ghim bằng `scripts/viettravel.py` (Mục F.3.1).
 
 Kiểm tra cài đặt, không cần khóa API và không cần dữ liệu:
 
@@ -166,6 +168,8 @@ Cách tạo các số liệu này từ kết quả thô đã lưu:
 - VietTravel: `reports/evaluation/semantic-match-20261205/summary_all.json`, nhóm `all_test` của từng job.
 - OWLViz Multiagent Hybrid: `reports/evaluation/owlviz-multiagent-v1-hybrid-248-20261205/` (`predictions.jsonl`, `predictions.semantic.jsonl`, `summary_full248.json`).
 - OWLViz đơn mô hình: `VizInspector/reports/owlviz-single-vertex-20261205/`. Thư mục này chứa 251 kết quả mỗi mô hình; bảng trên chỉ lấy 248 `case_id` trùng với tập của multiagent để so sánh cùng tập mẫu. Trên đủ 251 mẫu, Single Flash đạt EM 31,08 / F1 36,46 / Semantic 39,84 và Single Flash-Lite đạt EM 20,72 / F1 26,11 / Semantic 34,66.
+
+Báo cáo tổng hợp và các biểu đồ tổng quan được đưa lên nhánh `main` của kho `doan_demo`, trong `docs/evaluation/`: tệp `evaluation-summary-20261205.md` và thư mục `figures/` (`fig4_1a`, `fig4_1b`, `fig4_2`, `fig4_3`, `fig4_4`). Vì OWLViz không công khai, các tệp này chỉ chứa số liệu tổng hợp và mã định danh mẫu; kết quả theo từng mẫu của OWLViz không được công bố. Mã nguồn để chạy lại nằm ở commit `0d21a2f` (nhánh `eval/owlviz-transfer-analysis`), chưa được gộp vào `main` vì `main` đang mang các thay đổi ứng dụng khác.
 
 ## F.6 Lưu ý khi đối chiếu kết quả
 
