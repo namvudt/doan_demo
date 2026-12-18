@@ -4,6 +4,7 @@ import hashlib
 import math
 import os
 import re
+from collections.abc import Sequence
 from io import BytesIO
 
 from PIL import Image
@@ -62,6 +63,10 @@ CONTENT_KEYS = {
     "explanation",
     "gate_errors",
     "box",
+    "xmin",
+    "ymin",
+    "xmax",
+    "ymax",
     "region_id",
     "entity_id",
     "reason",
@@ -84,6 +89,19 @@ CONTENT_KEYS = {
     "image",
     "image_data",
     "image_info",
+    "image_count",
+    "images",
+    "images_supplied",
+    "verification_crops",
+    "crop_checks",
+    "image_index",
+    "source_region_id",
+    "target_match",
+    "zoom",
+    "min_short_side",
+    "max_upscale",
+    "crop_errors",
+    "code",
     "sha256",
     "size_bytes",
     "width",
@@ -162,6 +180,8 @@ def image_info(value):
             "height": value.height,
             "media_type": "image/" + (value.format or "png").lower(),
         }
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return {"image_count": len(value), "images": [image_info(item) for item in value]}
     if not isinstance(value, bytes):
         return {}
     result = {"size_bytes": len(value), "sha256": hashlib.sha256(value).hexdigest()}

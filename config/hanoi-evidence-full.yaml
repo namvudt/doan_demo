@@ -1,0 +1,29 @@
+# Full multi-agent baseline for the hybrid comparison: every role runs the same model.
+# Identical to hanoi-evidence-hybrid.yaml except for the model of the light roles, so the
+# only variable is model tiering (thinking levels and judge crops are kept the same).
+extends: hanoi-evidence.yaml
+roles:
+  coordinator:
+    model: gemini-3.5-flash
+    thinking_level: minimal
+  visual:
+    model: gemini-3.5-flash
+    thinking_level: high
+  knowledge:
+    model: gemini-3.5-flash
+    thinking_level: minimal
+  generation:
+    model: gemini-3.5-flash
+    thinking_level: minimal
+  aggregator:
+    model: gemini-3.5-flash
+    thinking_level: minimal
+  judge:
+    model: gemini-3.5-flash
+    thinking_level: high
+accuracy:
+  image:
+    judge_crop_enabled: true
+    max_judge_crops: 2
+    crop_min_short_side: 640
+    crop_max_upscale: 4

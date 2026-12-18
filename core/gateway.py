@@ -8,9 +8,11 @@ import os
 import re
 import threading
 import time
+from collections.abc import Sequence
 from io import BytesIO
 
 from dotenv import load_dotenv
+from PIL import Image
 
 from core.config import AppConfig, load_config
 from core.model_errors import (
@@ -31,6 +33,19 @@ class BudgetExceeded(RuntimeError):
 
 class StreamInterrupted(RuntimeError):
     pass
+
+
+def _image_sequence(image):
+    """Normalize legacy single images and ordered multi-image requests."""
+    if image is None:
+        return ()
+    if isinstance(image, Image.Image):
+        return (image,)
+    if isinstance(image, Sequence) and not isinstance(image, (str, bytes, bytearray)):
+        images = tuple(image)
+        if all(isinstance(item, Image.Image) for item in images):
+            return images
+    raise TypeError("image must be a PIL image or a sequence of PIL images")
 
 
 class LLMManager:
@@ -277,6 +292,7 @@ class LLMManager:
         response_schema,
         options=None,
     ):
+        images = _image_sequence(image)
         options = options or {}
         output_limit = options.get("max_output_tokens", self.config.budget.max_output_tokens)
         timeout = min(self.config.budget.request_timeout_seconds, self.remaining_seconds())
@@ -301,7 +317,7 @@ class LLMManager:
                 )
             response = client.models.generate_content(
                 model=model,
-                contents=[image.convert("RGB"), prompt] if image else [prompt],
+                contents=[*[item.convert("RGB") for item in images], prompt],
                 config=types.GenerateContentConfig(**kwargs),
             )
             usage = (
@@ -319,14 +335,18 @@ class LLMManager:
                 text = ""  # Preserve finish/usage even when the SDK cannot extract a text part.
         else:
             content = prompt
-            if image:
-                buffer = BytesIO()
-                image.convert("RGB").save(buffer, format="PNG")
-                encoded = base64.b64encode(buffer.getvalue()).decode()
-                content = [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}},
-                ]
+            if images:
+                content = [{"type": "text", "text": prompt}]
+                for item in images:
+                    buffer = BytesIO()
+                    item.convert("RGB").save(buffer, format="PNG")
+                    encoded = base64.b64encode(buffer.getvalue()).decode()
+                    content.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/png;base64,{encoded}"},
+                        }
+                    )
             messages = [{"role": "user", "content": content}]
             if system_instruction:
                 messages.insert(0, {"role": "system", "content": system_instruction})
@@ -358,6 +378,7 @@ class LLMManager:
         agent_role=None,
         response_schema=None,
     ):
+        images = _image_sequence(image)
         requested, requested_model, requested_key, dedicated = self._binding(
             agent_role, preferred_provider
         )
@@ -370,7 +391,7 @@ class LLMManager:
         ) or self.config.budget.max_output_tokens
         for provider in providers:
             pc = self.config.providers[provider]
-            if image is not None and not pc.supports_images:
+            if images and not pc.supports_images:
                 if provider != requested:
                     continue
                 raise ValueError(f"Provider {provider} không hỗ trợ ảnh theo cấu hình.")
@@ -546,8 +567,9 @@ class LLMManager:
         agent_role=None,
     ):
         """Legacy draft stream; interrupted output is never concatenated with a retry."""
+        images = _image_sequence(image)
         provider, model, key, _ = self._binding(agent_role, preferred_provider)
-        if image is not None and not self.config.providers[provider].supports_images:
+        if images and not self.config.providers[provider].supports_images:
             raise ValueError(f"Provider {provider} không hỗ trợ ảnh theo cấu hình.")
         if provider != "gemini":
             text, _ = self.call_llm(
@@ -606,7 +628,7 @@ class LLMManager:
 
                 response = client.models.generate_content_stream(
                     model=model,
-                    contents=[image.convert("RGB"), prompt] if image else [prompt],
+                    contents=[*[item.convert("RGB") for item in images], prompt],
                     config=types.GenerateContentConfig(
                         system_instruction=system_instruction,
                         temperature=temperature,

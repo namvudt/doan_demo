@@ -792,7 +792,12 @@ Kiểm tra mode tại `/api/v1/capabilities` trước khi tạo run.
             path = rt.asset_path(asset.storage_key)
         if not path.is_file():
             raise StoreError(404, "asset_missing", "Original image is unavailable")
-        data = crop_root(path.read_bytes(), region["box"], region.get("preprocess", "none"))
+        data = crop_root(
+            path.read_bytes(),
+            region["box"],
+            region.get("preprocess", "none"),
+            **region.get("zoom", {}),
+        )
         return StreamingResponse(
             BytesIO(data), media_type="image/png", headers={"Cache-Control": "private, no-store"}
         )

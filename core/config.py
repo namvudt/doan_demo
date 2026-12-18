@@ -53,6 +53,10 @@ class ImagePolicy(StrictConfig):
     dark_threshold: float = Field(default=45, ge=0, le=255)
     low_contrast_threshold: float = Field(default=20, ge=0, le=128)
     preprocess: Literal["none", "autocontrast"] = "autocontrast"
+    judge_crop_enabled: bool = False
+    max_judge_crops: int = Field(default=2, ge=0, le=3)
+    crop_min_short_side: int = Field(default=640, ge=32, le=4096)
+    crop_max_upscale: float = Field(default=4, ge=1, le=4)
 
 
 class RetrievalPolicy(StrictConfig):

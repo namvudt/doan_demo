@@ -258,7 +258,11 @@ def test_visual_geometry_is_not_guessed_or_rescaled():
     assert warnings == [{"observation_index": 0, "code": "invalid_box_discarded"}]
     with pytest.raises(ValueError):
         parse_visual_findings({"observations": [{"box": [0, 0, 1, 1]}]})
-    assert Region.model_json_schema()["properties"]["box"]["items"]["maximum"] == 1
+    schema = Region.model_json_schema()
+    assert schema["$defs"]["BBox"]["properties"]["xmax"]["maximum"] == 1
+    assert (
+        Region.model_json_schema(mode="serialization")["properties"]["box"]["items"]["maximum"] == 1
+    )
 
 
 def test_compact_provider_schema_keeps_backend_validation_and_coordinate_bounds():
@@ -271,9 +275,9 @@ def test_compact_provider_schema_keeps_backend_validation_and_coordinate_bounds(
     assert "maxItems" not in compact["properties"]["claims"]
     assert "maxLength" not in compact["$defs"]["AssessedClaim"]["properties"]["text"]
     assert (
-        provider_json_schema(VisualFindings, "compact")["$defs"]["Observation"]["properties"][
-            "box"
-        ]["anyOf"][0]["items"]["maximum"]
+        provider_json_schema(VisualFindings, "compact")["$defs"]["BBox"]["properties"]["ymax"][
+            "maximum"
+        ]
         == 1
     )
     with pytest.raises(ValueError):

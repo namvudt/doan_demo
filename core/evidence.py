@@ -6,7 +6,9 @@ import re
 import unicodedata
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from core.geometry import BBox
 
 
 class Contract(BaseModel):
@@ -14,7 +16,10 @@ class Contract(BaseModel):
 
 
 Coordinate = Annotated[float, Field(ge=0, le=1)]
-BOX_DESCRIPTION = "Root-image [x1,y1,x2,y2] in 0..1, x1<x2, y1<y2. Never pixels or 0..1000."
+BOX_DESCRIPTION = (
+    "Root-image box {xmin,ymin,xmax,ymax} in 0..1; xmin<xmax, ymin<ymax. "
+    "Never pixels or 0..1000. Serialized application results retain [x1,y1,x2,y2]."
+)
 
 
 def stable_id(prefix, value):
@@ -56,6 +61,11 @@ class Region(Contract):
     box: list[Coordinate] = Field(min_length=4, max_length=4, description=BOX_DESCRIPTION)
     purpose: str = Field(default="Đọc chữ liên quan đến câu hỏi", max_length=300)
 
+    @field_validator("box", mode="before", json_schema_input_type=BBox)
+    @classmethod
+    def normalize_box(cls, value):
+        return BBox.coerce(value).to_list()
+
     @model_validator(mode="after")
     def valid_box(self):
         x1, y1, x2, y2 = self.box
@@ -69,6 +79,11 @@ class Observation(Contract):
     box: list[Coordinate] | None = Field(
         default=None, min_length=4, max_length=4, description=BOX_DESCRIPTION
     )
+
+    @field_validator("box", mode="before", json_schema_input_type=BBox | None)
+    @classmethod
+    def normalize_box(cls, value):
+        return BBox.coerce(value).to_list() if value is not None else None
 
     @model_validator(mode="after")
     def valid_box(self):
@@ -171,9 +186,16 @@ class RecognitionResult(RecognitionAssessment):
     assessment: RecognitionAssessment | None = None
 
 
+class CropCheck(Contract):
+    region_id: str = Field(min_length=1, max_length=100)
+    target_match: Literal["matched", "mismatched", "uncertain"]
+    explanation: str = Field(default="", max_length=500)
+
+
 class EvidenceReview(Contract):
     claims: list[AssessedClaim] = Field(default_factory=list, max_length=40)
     recognition: RecognitionAssessment | None = None
+    crop_checks: list[CropCheck] = Field(default_factory=list, max_length=3)
 
 
 class CheckedClaim(AssessedClaim):
@@ -221,7 +243,33 @@ def claim_risks(text, policy):
     return risks
 
 
-def check_claims(review, evidence, slots, policy, *, identity_resolved, selected_entity_id=None):
+def crop_evidence_errors(checks, crops):
+    """Only one explicit target match can authorize evidence linked to a supplied crop."""
+    errors = {}
+    for crop in crops:
+        matches = [check for check in checks if check.region_id == crop["region_id"]]
+        if len(matches) == 1 and matches[0].target_match == "matched":
+            continue
+        reason = (
+            "crop_target_mismatch"
+            if any(check.target_match == "mismatched" for check in matches)
+            else "crop_target_unverified"
+        )
+        for evidence_id in crop["evidence_ids"]:
+            errors[evidence_id] = reason
+    return errors
+
+
+def check_claims(
+    review,
+    evidence,
+    slots,
+    policy,
+    *,
+    identity_resolved,
+    selected_entity_id=None,
+    image_evidence_errors=None,
+):
     """Validate citations and exact quotations in addition to the model's semantic verdict."""
     registry = {e["evidence_id"]: Evidence.model_validate(e) for e in evidence}
     allowed_slots = {slot["slot_id"]: slot for slot in slots}
@@ -229,6 +277,11 @@ def check_claims(review, evidence, slots, policy, *, identity_resolved, selected
     for proposed in review.claims[: policy.max_claims]:
         claim = proposed.model_dump(mode="json")
         reasons = []
+        reasons.extend(
+            image_evidence_errors[ref]
+            for ref in claim["evidence_ids"]
+            if ref in (image_evidence_errors or {})
+        )
         risks = claim_risks(claim["text"], policy.claim_policy) | set(proposed.risk_tags)
         claim["risk_tags"] = sorted(risks)
         if "han_nom_reading" in risks and not policy.claim_policy.allow_han_nom_reading:
